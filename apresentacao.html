@@ -357,7 +357,7 @@ function App(){
         sb.from("atendimentos").select("data,valor,status,profissional,tipo,forma_pagamento"),
         sb.from("agendamentos").select("data,status,retorno_em,retorno_status"),
         sb.from("documentos").select("validade,aviso_dias"),
-        sb.from("insumos").select("*"), sb.from("lotes").select("*"),
+        sb.from("insumos").select("*").eq("ativo",true), sb.from("lotes").select("*"),
         sb.from("pontos_frio").select("*").eq("ativo",true),
         sb.from("leituras").select("*").order("medido_em",{ascending:false}).limit(400),
         sb.from("despesas").select("data,valor,categoria"),

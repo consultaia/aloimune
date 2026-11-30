@@ -306,7 +306,7 @@ function Home({ onAbrir, papel }){
     try{
       const [docs, ins, lot, pts, le6, at, col, ag, eqm, pen, dri, dCad, dAj, dPl] = await Promise.all([
         sb.from("documentos").select("validade,aviso_dias,obrigatorio,arquivo_url"),
-        sb.from("insumos").select("*"),
+        sb.from("insumos").select("*").eq("ativo",true),
         sb.from("lotes").select("*"),
         sb.from("pontos_frio").select("*").eq("ativo",true),
         sb.from("leituras").select("*").order("medido_em",{ascending:false}).limit(400),
