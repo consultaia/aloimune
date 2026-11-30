@@ -66,6 +66,7 @@
   .toolbar input{flex:1; min-width:180px}
   .btn{font:inherit; font-weight:600; padding:9px 15px; border-radius:9px; border:1px solid transparent; cursor:pointer}
   .btn-primary{background:var(--primary); color:#fff} .btn-primary:hover{background:var(--primary-ink)}
+  .btn-bad{background:transparent; border-color:#F0C9C3; color:var(--bad)} .btn-bad:hover{background:var(--bad-bg)}
   .btn-ghost{background:var(--card); border-color:var(--line); color:var(--ink)} .btn-ghost:hover{border-color:var(--muted)}
   .btn-sm{padding:5px 10px; font-size:13px; font-weight:500; white-space:nowrap}
   .btn:disabled{opacity:.5; cursor:default}
@@ -227,6 +228,8 @@ function App(){
   const [editInsumo, setEditInsumo] = useState(null);
   const [editLote, setEditLote] = useState(null);
   const [saida, setSaida] = useState(null);
+  const [excluidos, setExcluidos] = useState(null);   // null = lista fechada
+  const [lixoDemo, setLixoDemo] = useState([]);       // modo demonstração: excluídos ficam só aqui
 
   async function load(){
     setLoading(true);
@@ -300,6 +303,26 @@ function App(){
       await load();
     } else setLotes(prev=>prev.map(l=>{ const b=baixas.find(x=>x.id===l.id); return b?{...l,quantidade:b.nova}:l; }));
     setSaida(null); return null;
+  }
+  // excluir material: some da lista e dos alertas, mas fica guardado (dá para restaurar)
+  async function excluirInsumo(ins){
+    const total=(lotesPor[ins.id]||[]).reduce((t,l)=>t+Number(l.quantidade||0),0);
+    if(!confirm(`Excluir "${ins.nome}" do estoque?`+(total>0?`\n\nAinda há ${total} ${ins.unidade||"un"} registrados nos lotes.`:"")+`\n\nEle sai da lista e dos alertas. Dá para restaurar depois em "Excluídos".`)) return;
+    if(sb){ const r=await sb.from("insumos").update({ ativo:false }).eq("id",ins.id); if(r.error) return alert(r.error.message); await load(); }
+    else setInsumos(prev=>prev.filter(i=>i.id!==ins.id));
+    if(!sb){ setLixoDemo(prev=>[...prev,{...ins,ativo:false}]); if(excluidos) setExcluidos(prev=>[...prev,{...ins,ativo:false}]); }
+    else if(excluidos) abrirExcluidos();
+    setEditInsumo(null);
+  }
+  async function abrirExcluidos(){
+    if(!sb){ setExcluidos(lixoDemo); return; }
+    const r=await sb.from("insumos").select("*").eq("ativo",false).order("nome");
+    setExcluidos(r.error?[]:(r.data||[]));
+  }
+  async function restaurarInsumo(ins){
+    if(sb){ const r=await sb.from("insumos").update({ ativo:true }).eq("id",ins.id); if(r.error) return alert(r.error.message); await load(); }
+    else setInsumos(prev=>[...prev,{...ins,ativo:true}]);
+    setExcluidos(prev=>(prev||[]).filter(i=>i.id!==ins.id)); setLixoDemo(prev=>prev.filter(i=>i.id!==ins.id));
   }
   async function removerLote(id){
     if(!confirm("Remover este lote?")) return;
@@ -384,8 +407,15 @@ function App(){
               <option value="">Todas as categorias</option>
               {CATS.map(c=><option key={c} value={c}>{c}</option>)}
             </select>
+            <button className="btn btn-ghost" onClick={()=> excluidos ? setExcluidos(null) : abrirExcluidos()}>{excluidos?"Fechar excluídos":"Excluídos"}</button>
             <button className="btn btn-primary" onClick={()=>setEditInsumo({ categoria:"Descartáveis", unidade:"un", estoque_ideal:0, amarelo_pct:50, vermelho_pct:20, aviso_dias:60, controlado:false })}>+ Novo insumo</button>
           </div>
+          {excluidos && <div className="panel" style={{marginBottom:14,padding:"12px 16px"}}>
+            <div style={{fontWeight:700,marginBottom:8}}>Materiais excluídos</div>
+            {excluidos.length===0 ? <div className="dash">Nenhum material excluído.</div> :
+              excluidos.map(i=><div key={i.id} className="lote-line"><span className="ln" style={{flex:1}}>{i.nome}</span><span className="cat">{i.categoria||"—"}</span>
+                <button className="btn btn-ghost btn-sm" onClick={()=>restaurarInsumo(i)}>Restaurar</button></div>)}
+          </div>}
           <div className="panel">
             {loading ? <div className="empty">Carregando…</div>
             : view.length===0 ? <div className="empty"><b>Nada por aqui</b>{q||cat||filtro?"Ajuste os filtros.":"Adicione o primeiro insumo."}</div>
@@ -454,7 +484,7 @@ function App(){
         <Inventario insumos={insumos} lotesPor={lotesPor} onSave={salvarInventario} loading={loading} />
       )}
 
-      {editInsumo && <InsumoModal insumo={editInsumo} onClose={()=>setEditInsumo(null)} onSave={salvarInsumo} />}
+      {editInsumo && <InsumoModal insumo={editInsumo} onClose={()=>setEditInsumo(null)} onSave={salvarInsumo} onExcluir={excluirInsumo} />}
       {saida && <SaidaModal linha={saida.linha} loteId={saida.loteId} onClose={()=>setSaida(null)} onSave={salvarSaida} />}
       {editLote && <LoteModal lote={editLote} onClose={()=>setEditLote(null)} onSave={salvarLote} />}
     </div>
@@ -565,7 +595,7 @@ function Inventario({ insumos, lotesPor, onSave, loading }){
   );
 }
 
-function InsumoModal({ insumo, onClose, onSave }){
+function InsumoModal({ insumo, onClose, onSave, onExcluir }){
   const [f,setF]=useState({ id:insumo.id, nome:insumo.nome||"", categoria:insumo.categoria||"Descartáveis",
     unidade:insumo.unidade||"un", estoque_ideal:insumo.estoque_ideal??0, amarelo_pct:insumo.amarelo_pct??50,
     vermelho_pct:insumo.vermelho_pct??20, aviso_dias:insumo.aviso_dias??60, controlado:insumo.controlado||false,
@@ -592,7 +622,9 @@ function InsumoModal({ insumo, onClose, onSave }){
         <div className="field full"><label>Contato do fornecedor (opcional)</label><input value={f.fornecedor_contato} onChange={e=>set("fornecedor_contato",e.target.value)} placeholder="telefone, e-mail ou site" /></div>
         <div className="field full check"><input type="checkbox" id="ctrl" checked={f.controlado} onChange={e=>set("controlado",e.target.checked)} /><label htmlFor="ctrl" style={{margin:0}}>Medicamento controlado (Portaria 344)</label></div>
       </div>
-      <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={submit} disabled={s}>{s?"Salvando…":"Salvar"}</button></div>
+      <div className="modal-actions">
+        {insumo.id && <button className="btn btn-bad" onClick={()=>onExcluir(insumo)} style={{marginRight:"auto"}}>Excluir material</button>}
+        <button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={submit} disabled={s}>{s?"Salvando…":"Salvar"}</button></div>
     </div></div>
   );
 }
