@@ -108,7 +108,7 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
   .folha th{background:#EEF2F2;font-size:8px;font-weight:700}
   .folha td.obs{text-align:left;font-size:7.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .folha tr.fds td{background:#F4F6F7} .folha tr.alerta td.obs{color:#B03A2E;font-weight:600}
-  .folha .tots{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:7px 0}
+  .folha .tots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:7px 0}
   .folha .tots div{border:0.5px solid #999;padding:4px 6px} .folha .tots span{display:block;font-size:7.5px;color:#555;text-transform:uppercase}
   .folha .tots b{font-size:12px}
   .folha .decl{font-size:9px;line-height:1.45;margin:6px 0;text-align:justify}
@@ -402,6 +402,14 @@ function Relatorio(){
 
 /* ===== ESPELHO / TRATAMENTO DE PONTO ===== */
 const MESES_P=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+/* ===== OCORRÊNCIAS DO DIA (lançadas na mão) ===== */
+const OCORRENCIAS=[["falta","Falta"],["falta_justificada","Falta justificada (atestado / declaração)"],["folga","Folga"],["ferias","Férias"],["abono","Abonado / liberado"],["feriado","Feriado"],["outro","Outro"]];
+const OCO_NOME=Object.fromEntries(OCORRENCIAS);
+const OCO_CURTO={falta:"Falta",falta_justificada:"Falta justificada",folga:"Folga",ferias:"Férias",abono:"Abonado",feriado:"Feriado",outro:"Ocorrência"};
+// dias que não contam como devidos na carga prevista (justificados)
+const OCO_ABONA=["falta_justificada","folga","ferias","abono","feriado"];
+const COD_NAO_TRAB=["","F","FE","LC","AB"];
+
 function Espelho(){
   const now=new Date();
   const [ano,setAno]=useState(now.getFullYear()); const [mes,setMes]=useState(now.getMonth());
@@ -411,24 +419,31 @@ function Espelho(){
   const [trat,setTrat]=useState(new Set());   // dias já tratados: "colaborador|aaaa-mm-dd"
   const [semTabTrat,setSemTabTrat]=useState(false);
   const [vis,setVis]=useState("pendentes");    // "pendentes" (a tratar) | "tratados"
+  const [ocos,setOcos]=useState([]);           // ocorrências do mês: {colaborador_id, dia, tipo, obs}
+  const [semTabOco,setSemTabOco]=useState(false);
+  const [ocoEdit,setOcoEdit]=useState(null);
 
   async function load(){
     setLoading(true);
     if(sb){
       const ini=new Date(ano,mes,1).toISOString(), fim=new Date(ano,mes+1,1).toISOString();
       const diaIni=ano+"-"+String(mes+1).padStart(2,"0")+"-01", diaFim=_dl(new Date(ano,mes+1,1));
-      const [r,c,e,tr]=await Promise.all([
+      const [r,c,e,tr,oc]=await Promise.all([
         sb.from("registros_ponto").select("*").gte("momento",ini).lt("momento",fim).order("momento",{ascending:true}),
         sb.from("colaboradores").select("*").eq("ativo",true).order("nome"),
         sb.from("escala_estado").select("dados").eq("id",1).maybeSingle(),
         sb.from("ponto_tratados").select("colaborador_id,dia").gte("dia",diaIni).lt("dia",diaFim),
+        sb.from("ponto_ocorrencias").select("*").gte("dia",diaIni).lt("dia",diaFim),
       ]);
+      setSemTabOco(!!oc.error); setOcos(oc.error?[]:(oc.data||[]));
       setSemTabTrat(!!tr.error);
       setTrat(new Set((tr.data||[]).map(x=>String(x.colaborador_id)+"|"+x.dia)));
       if(r.error) alert(r.error.message);
       setRegs(r.data||[]); setColabs(c.data||[]); setEsc((e&&e.data&&e.data.dados)||null);
     } else {
       const t=(d,h,mi)=>new Date(now.getFullYear(),now.getMonth(),d,h,mi).toISOString();
+      const mkD=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+      setEsc({ escalas:{ [mkD]:{ "1":{1:"I",2:"I"}, "2":{1:"I",2:"I",3:"I"}, "3":{1:"I",2:"I"} } }, turnos:[{sigla:"I",nome:"Integral",horas:8}] });
       setColabs([{id:"1",nome:"Paula Ribeiro",funcao:"Enfermeira",carga_horaria:44,admissao:"2024-03-01"},{id:"2",nome:"Bianca Souza",funcao:"Recepcionista",carga_horaria:44,carga_mensal:180},{id:"3",nome:"Carla Nunes",funcao:"Téc. laboratório",carga_horaria:40}]);
       setRegs([ {id:"a",colaborador_id:"1",tipo:"entrada",metodo:"facial",momento:t(2,7,58)},
                 {id:"a2",colaborador_id:"1",tipo:"saida",metodo:"facial",momento:t(2,12,1)},
@@ -454,7 +469,47 @@ function Espelho(){
   const grupos={};
   filtr.forEach(r=>{ const dia=_dl(r.momento); const k=r.colaborador_id+"|"+dia;   // dia no fuso local (não UTC)
     (grupos[k]=grupos[k]||{colab:r.colaborador_id,dia,itens:[]}).itens.push(r); });
-  const linhas=Object.values(grupos).map(g=>({...g, ...analisarDia(g.itens)})).sort((a,b)=> (nomes[a.colab]||"").localeCompare(nomes[b.colab]||"") || b.dia.localeCompare(a.dia));
+  // ocorrências lançadas na mão entram como dia (mesmo sem batida)
+  const ocoDe={}; ocos.forEach(o=>{ ocoDe[String(o.colaborador_id)+"|"+o.dia]=o; });
+  ocos.filter(o=> !selC || String(o.colaborador_id)===String(selC)).forEach(o=>{ const k=String(o.colaborador_id)+"|"+o.dia;
+    if(!grupos[k]) grupos[k]={colab:o.colaborador_id,dia:o.dia,itens:[]}; });
+  // dias que a escala previa trabalho, já passados, sem batida e sem ocorrência: precisam ser tratados
+  const hojeIso=_dl(new Date()), mk=ano+"-"+String(mes+1).padStart(2,"0");
+  const gradeMes=(esc&&esc.escalas&&esc.escalas[mk])||{};
+  colabs.filter(c=> !selC || String(c.id)===String(selC)).forEach(c=>{ const g=gradeMes[c.id]||{};
+    Object.entries(g).forEach(([d,cod])=>{ if(COD_NAO_TRAB.includes(cod)) return;
+      const dia=mk+"-"+String(d).padStart(2,"0"); if(dia>=hojeIso) return;
+      const k=String(c.id)+"|"+dia; if(grupos[k]) return;
+      grupos[k]={colab:c.id,dia,itens:[],semRegistro:cod}; }); });
+  const linhas=Object.values(grupos).map(g=>{ const a=analisarDia(g.itens); const oco=ocoDe[String(g.colab)+"|"+g.dia]||null;
+      const alertas=[...a.alertas]; if(g.semRegistro && !oco) alertas.push({sev:"bad", t:`Sem batida — a escala previa ${g.semRegistro}`});
+      // com ocorrência lançada, o dia sem batida está explicado; se houver batidas, os alertas delas continuam
+      return {...g, ...a, alertas: oco ? (g.itens.length ? a.alertas : []) : alertas, oco}; })
+    .sort((a,b)=> (nomes[a.colab]||"").localeCompare(nomes[b.colab]||"") || b.dia.localeCompare(a.dia));
+  async function salvarOco(f){
+    const de=f.de, ate=f.ate||f.de; if(!f.colaborador_id||!de) return "Escolha o funcionário e o dia.";
+    if(ate<de) return "O fim do período não pode ser antes do início.";
+    const dias=[]; for(let d=new Date(de+"T12:00");_dl(d)<=ate;d.setDate(d.getDate()+1)) dias.push(_dl(d));
+    if(dias.length>62) return "Período muito longo (máximo 2 meses).";
+    const linhasOco=dias.map(dia=>({ colaborador_id:String(f.colaborador_id), dia, tipo:f.tipo, obs:(f.obs||"").trim()||null }));
+    if(sb){
+      const r=await sb.from("ponto_ocorrencias").upsert(linhasOco); if(r.error) return r.error.message;
+      // lançar a ocorrência já conta como dia tratado
+      await sb.from("ponto_tratados").upsert(dias.map(dia=>({ colaborador_id:String(f.colaborador_id), dia })));
+      await load();
+    } else {
+      setOcos(prev=>[...prev.filter(o=>!(String(o.colaborador_id)===String(f.colaborador_id) && dias.includes(o.dia))), ...linhasOco]);
+      setTrat(prev=>{ const n=new Set(prev); dias.forEach(d=>n.add(String(f.colaborador_id)+"|"+d)); return n; });
+    }
+    setOcoEdit(null); return null;
+  }
+  async function removerOco(o){
+    if(!confirm(`Tirar "${OCO_CURTO[o.tipo]}" de ${nomes[o.colaborador_id]||""} em ${fmtD(o.dia)}?`)) return;
+    if(sb){ const r=await sb.from("ponto_ocorrencias").delete().eq("colaborador_id",String(o.colaborador_id)).eq("dia",o.dia); if(r.error) return alert(r.error.message);
+      await sb.from("ponto_tratados").delete().eq("colaborador_id",String(o.colaborador_id)).eq("dia",o.dia); await load(); }
+    else { setOcos(prev=>prev.filter(x=>!(String(x.colaborador_id)===String(o.colaborador_id)&&x.dia===o.dia)));
+      setTrat(prev=>{ const n=new Set(prev); n.delete(String(o.colaborador_id)+"|"+o.dia); return n; }); }
+  }
 
   async function salvar(f){
     if(!f.colaborador_id||!f.data||!f.hora) return "Preencha funcionário, data e hora.";
@@ -542,7 +597,7 @@ function Espelho(){
         R.push([cel(nomes[l.colab]||"—",S.nome), cel(serial(l.dia),S.cen,"dd/mm/yyyy"), cel(DS[new Date(l.dia+"T12:00").getDay()],S.cen),
           cel(hm(l.entrada),S.cen,"hh:mm"), cel(hm(l.saidaAlmoco),S.alm,"hh:mm"), cel(hm(l.voltaAlmoco),S.alm,"hh:mm"), cel(hm(l.saida),S.cen,"hh:mm"),
           cel(l.almoco?l.almoco.min/1440:null,S.alm,"[h]:mm"), cel(l.horas/24,S.cen,"[h]:mm"),
-          cel([...l.alertas.map(a=>a.t), ...(l.infos||[]).map(x=>x.t)].join(" · ")||"ok",S[sev]), cel(l.its.map((r,j)=>l.rot[j]+" "+fmtH(r.momento)).join("  |  "),S.mini)]);
+          cel([...(l.oco?[OCO_CURTO[l.oco.tipo]+(l.oco.obs?": "+l.oco.obs:"")]:[]), ...l.alertas.map(a=>a.t), ...(l.infos||[]).map(x=>x.t)].join(" · ")||"ok",S[l.oco&&l.oco.tipo==="falta"?"bad":sev]), cel(l.its.map((r,j)=>l.rot[j]+" "+fmtH(r.momento)).join("  |  "),S.mini)]);
       });
       R.push([cel("Total — "+(nomes[id]||""),S.tot),cel(dias.length+" dia(s)",S.totc),cel("",S.tot),cel("",S.tot),cel("",S.tot),cel("",S.tot),cel("",S.tot),cel("",S.tot),
         cel(soma/24,S.totc,"[h]:mm"), cel(rev?rev+" dia(s) para revisar":"tudo certo",rev?S.bad:S.ok), cel("",S.tot)]);
@@ -571,7 +626,7 @@ function Espelho(){
 
   return (
     <div className="espelho-host">
-      <FolhasAssinatura ano={ano} mes={mes} colabs={selC ? colabs.filter(c=>String(c.id)===String(selC)) : colabs} regs={regs} esc={esc} />
+      <FolhasAssinatura ano={ano} mes={mes} colabs={selC ? colabs.filter(c=>String(c.id)===String(selC)) : colabs} regs={regs} esc={esc} ocos={ocos} />
       <div className="note">Espelho de ponto: as batidas chegam em <b>A tratar</b>. Confira cada dia (clique numa batida para corrigir o horário, ou inclua/apague batidas) e toque em <b>✓ Tratar</b>: o dia vai para <b>Tratados</b>, onde ficam a folha para assinatura e o Excel. O almoço é reconhecido pela ordem das batidas (entrada → saída almoço → volta almoço → saída); jornada acima de 6h precisa de pelo menos 1h de almoço.</div>
       <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:14}}>
         <button className="btn btn-ghost btn-sm" onClick={()=>mudarMes(-1)}>‹</button>
@@ -584,6 +639,7 @@ function Espelho(){
         <div style={{flex:1}}></div>
         <button className="btn btn-ghost btn-sm" onClick={exportar} disabled={!linhas.length}>Exportar Excel</button>
         <button className="btn btn-ghost btn-sm" onClick={()=>{ if(pendentes.length && !confirm(`Ainda há ${pendentes.length} dia(s) a tratar neste mês${selC?" para este funcionário":""}. Imprimir mesmo assim?`)) return; window.print(); }} disabled={!colabs.length} title={selC?"Folha do funcionário selecionado":"Uma folha por funcionário"}>🖨 Imprimir ponto (folha para assinatura)</button>
+        <button className="btn btn-ghost btn-sm" onClick={()=>setOcoEdit({ colaborador_id:selC||colabs[0]?.id||"", de:_dl(new Date()), ate:"", tipo:"falta", obs:"" })}>+ Falta / ocorrência</button>
         <button className="btn btn-primary btn-sm" onClick={()=>setEdit({ colaborador_id:selC||colabs[0]?.id||"", tipo:"entrada", data:_dl(new Date()), hora:"08:00" })}>+ Nova batida</button>
       </div>
       <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:12}}>
@@ -599,6 +655,7 @@ function Espelho(){
           {pendentes.length>0 && <span style={{color:"var(--warn)",fontWeight:600,fontSize:13}}>Ainda há {pendentes.length} dia(s) a tratar neste mês</span>}
         </>}
       </div>
+      {semTabOco && <div className="note" style={{background:"var(--warn-bg)",color:"var(--warn)"}}>Para lançar faltas e ocorrências, o banco precisa ser atualizado: rode o instalar-atualizacoes.sql no Supabase.</div>}
       {semTabTrat && <div className="note" style={{background:"var(--warn-bg)",color:"var(--warn)"}}>Para separar "A tratar" e "Tratados", rode antes o arquivo ponto-tratados.sql no Supabase.</div>}
 
       <div className="card">
@@ -611,7 +668,12 @@ function Espelho(){
                <tr key={i}>
                  <td style={{fontWeight:600}}>{nomes[l.colab]||"—"}</td>
                  <td className="mono">{fmtD(l.dia)}</td>
-                 <td><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                 <td><div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+                   {l.oco && <span style={{display:"inline-flex",alignItems:"center",gap:4,borderRadius:20,padding:"3px 4px 3px 10px",fontWeight:700,fontSize:12.5,
+                       background:l.oco.tipo==="falta"?"var(--bad-bg)":"#EDE9FE",color:l.oco.tipo==="falta"?"var(--bad)":"#6D28D9"}} title={l.oco.obs||OCO_NOME[l.oco.tipo]}>
+                     🗓 {OCO_CURTO[l.oco.tipo]}{l.oco.obs?<span style={{fontWeight:500}}>&nbsp;· {l.oco.obs.length>40?l.oco.obs.slice(0,40)+"…":l.oco.obs}</span>:null}
+                     <button onClick={()=>removerOco(l.oco)} title="Tirar ocorrência" style={{border:"none",background:"none",color:"inherit",cursor:"pointer",fontSize:14,padding:"0 4px"}}>×</button></span>}
+                   {!l.its.length && !l.oco && <span style={{color:"var(--muted)",fontSize:12.5}}>sem batida{l.semRegistro?` (escala: ${l.semRegistro})`:""}</span>}
                    {l.its.map((r,j)=>{ const alm=/almoço/.test(l.rot[j]); return (
                      <button key={r.id} onClick={()=>abrirEdit(r)} title={l.rot[j]+" · clique para corrigir"}
                        style={{font:"inherit",cursor:"pointer",border:"1px solid var(--line)",borderRadius:20,padding:"3px 9px",
@@ -623,6 +685,10 @@ function Espelho(){
                  <td className="mono" style={{fontWeight:600}}>{l.horas.toFixed(1)}h</td>
                  <td><Situacao a={l} /></td>
                  <td style={{textAlign:"right"}}><div style={{display:"flex",gap:6,justifyContent:"flex-end",flexWrap:"wrap"}}>
+                   {!l.its.length && !l.oco && <>
+                     <button className="btn btn-sm" style={{background:"var(--bad-bg)",color:"var(--bad)",border:"1px solid #F0C9C3"}} onClick={()=>salvarOco({ colaborador_id:l.colab, de:l.dia, tipo:"falta", obs:"" }).then(e=>e&&alert(e))}>Marcar falta</button>
+                     <button className="btn btn-ghost btn-sm" onClick={()=>setOcoEdit({ colaborador_id:l.colab, de:l.dia, ate:"", tipo:"falta_justificada", obs:"" })}>Justificar…</button></>}
+                   {l.its.length>0 && !l.oco && <button className="btn btn-ghost btn-sm" onClick={()=>setOcoEdit({ colaborador_id:l.colab, de:l.dia, ate:"", tipo:"falta_justificada", obs:"" })} title="ex.: saiu mais cedo com atestado">+ ocorrência</button>}
                    <button className="btn btn-ghost btn-sm" onClick={()=>setEdit({ colaborador_id:l.colab, tipo:"saida", data:l.dia, hora:"18:00" })}>+ batida</button>
                    {vis==="pendentes"
                      ? <button className="btn btn-primary btn-sm" onClick={()=>tratar(l)} title="Conferido: sai de A tratar e vai para Tratados">✓ Tratar</button>
@@ -634,8 +700,35 @@ function Espelho(){
          </table>}
       </div>
       {edit && <BatidaModal b={edit} colabs={colabs} onClose={()=>setEdit(null)} onSave={salvar} onDel={excluir} />}
+      {ocoEdit && <OcorrenciaModal o={ocoEdit} colabs={colabs} onClose={()=>setOcoEdit(null)} onSave={salvarOco} />}
     </div>
   );
+}
+
+/* lançar falta ou ocorrência (um dia ou um período) */
+function OcorrenciaModal({ o, colabs, onClose, onSave }){
+  const [f,setF]=useState({ colaborador_id:o.colaborador_id||"", de:o.de||"", ate:o.ate||"", tipo:o.tipo||"falta", obs:o.obs||"" });
+  const [err,setErr]=useState(""); const [s,setS]=useState(false); const set=(k,v)=>setF(x=>({...x,[k]:v}));
+  async function salvar(){ setS(true); const e=await onSave(f); setS(false); if(e) setErr(e); }
+  const inp={font:"inherit",padding:"9px 11px",border:"1px solid var(--line)",borderRadius:9,width:"100%",boxSizing:"border-box"};
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(18,33,43,.45)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:60,padding:14}}>
+      <div onClick={e=>e.stopPropagation()} className="card" style={{width:"min(520px,100%)",padding:"18px 20px",overflow:"visible"}}>
+        <h3 style={{margin:"0 0 4px",fontSize:18}}>Falta / ocorrência do dia</h3>
+        <div style={{fontSize:13,color:"var(--muted)",marginBottom:12}}>Fica registrada no Espelho e sai na folha para assinatura do funcionário.</div>
+        {err && <div style={{background:"var(--bad-bg)",color:"var(--bad)",padding:"9px 12px",borderRadius:9,fontSize:13,marginBottom:10}}>{err}</div>}
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+          <div className="field" style={{gridColumn:"1/-1"}}><label>Funcionário</label><select style={inp} value={f.colaborador_id} onChange={e=>set("colaborador_id",e.target.value)}>{colabs.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}</select></div>
+          <div className="field" style={{gridColumn:"1/-1"}}><label>O que aconteceu</label>
+            <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{OCORRENCIAS.map(([k,n])=><button key={k} type="button" onClick={()=>set("tipo",k)} className="btn btn-sm"
+              style={{border:"1.5px solid "+(f.tipo===k?"var(--primary)":"var(--line)"),background:f.tipo===k?"var(--primary)":"#fff",color:f.tipo===k?"#fff":"var(--ink)"}}>{n}</button>)}</div></div>
+          <div className="field"><label>Dia</label><input type="date" style={inp} value={f.de} onChange={e=>set("de",e.target.value)} /></div>
+          <div className="field"><label>Até (se for mais de um dia)</label><input type="date" style={inp} value={f.ate} min={f.de} onChange={e=>set("ate",e.target.value)} /></div>
+          <div className="field" style={{gridColumn:"1/-1"}}><label>Observação (opcional)</label><input style={inp} value={f.obs} onChange={e=>set("obs",e.target.value)} placeholder={f.tipo==="falta_justificada"?"ex.: atestado médico de 1 dia":"ex.: não avisou"} /></div>
+        </div>
+        <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:14}}><button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={salvar} disabled={s}>{s?"Salvando…":"Registrar"}</button></div>
+      </div>
+    </div>);
 }
 
 /* ===== FOLHA DE PONTO MENSAL PARA ASSINATURA =====
@@ -644,7 +737,7 @@ function Espelho(){
 const DS_F=["dom","seg","ter","qua","qui","sex","sáb"];
 const hhmm=(h)=>{ if(h==null||isNaN(h)) return "—"; const neg=h<0; let m=Math.round(Math.abs(h)*60); return (neg?"−":"")+Math.floor(m/60)+"h"+String(m%60).padStart(2,"0"); };
 const NOME_COD={F:"Folga",FE:"Férias",LC:"Licença",AB:"Liberado (abonado)"};
-function FolhasAssinatura({ ano, mes, colabs, regs, esc }){
+function FolhasAssinatura({ ano, mes, colabs, regs, esc, ocos }){
   const D=new Date(ano,mes+1,0).getDate();
   const mk=ano+"-"+String(mes+1).padStart(2,"0");
   const grade=(esc&&esc.escalas&&esc.escalas[mk])||{};
@@ -662,22 +755,30 @@ function FolhasAssinatura({ ano, mes, colabs, regs, esc }){
     const porDia={}; meus.forEach(r=>{ const k=_dl(r.momento); (porDia[k]=porDia[k]||[]).push(r); });
     const minhaGrade=grade[c.id]||{};
     const temEscala=Object.keys(minhaGrade).length>0;
-    let total=0, diasTrab=0, alertas=0;
+    let total=0, diasTrab=0, alertas=0, faltas=0, justif=0, semReg=0, abonadoH=0;
+    const minhasOcos=Object.fromEntries((ocos||[]).filter(o=>String(o.colaborador_id)===String(c.id)).map(o=>[o.dia,o]));
+    const hojeF=_dl(new Date());
     const linhas=[];
     for(let d=1;d<=D;d++){
       const k=iso(d), w=new Date(ano,mes,d).getDay(), its=porDia[k]||[], cod=minhaGrade[d]||"";
       const a=its.length ? analisarDia(its) : null;
       if(a){ total+=a.horas; diasTrab++; if(a.alertas.length) alertas++; }
-      const obs=[];
+      const obs=[]; const oco=minhasOcos[k];
+      // ocorrência lançada na mão vem primeiro (falta, atestado, folga...)
+      if(oco){ obs.push((oco.tipo==="falta"?"FALTA":OCO_CURTO[oco.tipo])+(oco.obs?`: ${oco.obs}`:""));
+        if(oco.tipo==="falta") faltas++; else if(oco.tipo==="falta_justificada") justif++;
+        if(OCO_ABONA.includes(oco.tipo)) abonadoH+=horasTurno(cod); }
+      else if(!its.length && cod && !COD_NAO_TRAB.includes(cod) && k<hojeF){ obs.push("Sem registro de ponto"); semReg++; }
       if(feriados.has(d)) obs.push("Feriado");
       if(cod && NOME_COD[cod]) obs.push(NOME_COD[cod]);
       if(a){ a.alertas.forEach(x=>obs.push(x.t)); (a.infos||[]).forEach(x=>obs.push(x.t)); }
       if(a && a.its.length>4) obs.push(a.its.length+" batidas");
-      linhas.push({d,w,cod,a,obs,alerta:!!(a&&a.alertas.length)});
+      linhas.push({d,w,cod,a,obs,alerta:!!((a&&a.alertas.length) || (oco&&oco.tipo==="falta"))});
     }
     // carga prevista: pela Escala do mês; sem escala, pela carga contratada
     let prev=null, origem="";
-    if(temEscala){ prev=Object.values(minhaGrade).reduce((t,cod)=>t+horasTurno(cod),0); origem="conforme a escala do mês"; }
+    // dias justificados (atestado, folga, férias, abono, feriado) não contam como horas devidas
+    if(temEscala){ prev=Object.values(minhaGrade).reduce((t,cod)=>t+horasTurno(cod),0)-abonadoH; origem="conforme a escala do mês"+(abonadoH?", sem os dias justificados":""); }
     else if(c.carga_mensal!=null){ prev=Number(c.carga_mensal); origem="carga mensal contratada"; }
     else if(c.carga_horaria){ prev=Number(c.carga_horaria)*D/7; origem=`${c.carga_horaria}h/semana × ${D} dias ÷ 7`; }
     const saldo = prev==null ? null : total-prev;
@@ -705,15 +806,17 @@ function FolhasAssinatura({ ano, mes, colabs, regs, esc }){
         </table>
         <div className="tots">
           <div><span>Dias com registro</span><b>{diasTrab}</b></div>
+          <div><span>Faltas · justificadas</span><b>{faltas} · {justif}</b></div>
           <div><span>Horas trabalhadas</span><b>{hhmm(total)}</b></div>
           <div><span>Carga prevista{origem?` (${origem})`:""}</span><b>{hhmm(prev)}</b></div>
           <div><span>Saldo do mês</span><b>{saldo==null?"—":(saldo>0?"+":"")+hhmm(saldo)}</b></div>
         </div>
-        {alertas>0 && <div className="rod" style={{marginTop:0}}>{alertas} dia(s) com observação na conferência.</div>}
+        {(alertas>0||semReg>0) && <div className="rod" style={{marginTop:0}}>{alertas>0?`${alertas} dia(s) com observação na conferência. `:""}{semReg>0?`${semReg} dia(s) previstos na escala sem registro de ponto.`:""}</div>}
         <div className="decl">
           Declaro que conferi os registros de ponto acima, referentes ao período de <b>{periodo}</b>, e que eles correspondem
           à jornada que efetivamente cumpri, totalizando <b>{hhmm(total)}</b> trabalhadas
-          {saldo!=null && <>, com saldo de <b>{(saldo>0?"+":"")+hhmm(saldo)}</b> em relação à carga horária prevista de <b>{hhmm(prev)}</b></>}.
+          {saldo!=null && <>, com saldo de <b>{(saldo>0?"+":"")+hhmm(saldo)}</b> em relação à carga horária prevista de <b>{hhmm(prev)}</b></>}
+          {(faltas>0||justif>0) && <>, e reconheço as ausências registradas acima ({faltas} falta(s) e {justif} falta(s) justificada(s))</>}.
           Eventuais divergências estão anotadas abaixo, antes da assinatura.
         </div>
         <div style={{fontSize:9,marginTop:4}}>Observações / divergências do(a) colaborador(a):</div>
