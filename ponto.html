@@ -546,6 +546,11 @@ function Espelho(){
   const pendentes=linhas.filter(l=>!trat.has(chaveT(l))), tratados=linhas.filter(l=>trat.has(chaveT(l)));
   const visiveis = vis==="tratados" ? tratados : pendentes;
   const comAlerta=pendentes.filter(l=>l.alertas.length).length;
+  // saldo de horas de cada funcionário (mesmo cálculo da folha); no mês corrente, até hoje
+  const mesAtual = mk===hojeIso.slice(0,7);
+  const resumo = colabs.filter(c=> !selC || String(c.id)===String(selC)).map(c=>({ c, ...calcMes({ ano, mes, c, regs, esc, ocos, ate: mesAtual ? hojeIso : null }),
+      aTratar: pendentes.filter(l=>String(l.colab)===String(c.id)).length }))
+    .filter(r=> r.diasTrab || r.faltas || r.justif || r.semReg || r.aTratar || selC);
   const semAlerta=pendentes.filter(l=>!l.alertas.length);
   // Excel formatado: aba "Espelho" (dia a dia, com total por pessoa) e aba "Resumo"
   function exportar(){
@@ -642,6 +647,25 @@ function Espelho(){
         <button className="btn btn-ghost btn-sm" onClick={()=>setOcoEdit({ colaborador_id:selC||colabs[0]?.id||"", de:_dl(new Date()), ate:"", tipo:"falta", obs:"" })}>+ Falta / ocorrência</button>
         <button className="btn btn-primary btn-sm" onClick={()=>setEdit({ colaborador_id:selC||colabs[0]?.id||"", tipo:"entrada", data:_dl(new Date()), hora:"08:00" })}>+ Nova batida</button>
       </div>
+      {!loading && resumo.length>0 && <div className="card" style={{marginBottom:14}}>
+        <div style={{display:"flex",alignItems:"baseline",gap:8,padding:"12px 14px 4px",flexWrap:"wrap"}}>
+          <b style={{fontSize:15}}>Saldo de horas — {MESES_P[mes]} {ano}</b>
+          <span style={{fontSize:12.5,color:"var(--muted)"}}>{mesAtual ? `parcial, até hoje (${hojeIso.slice(8,10)}/${hojeIso.slice(5,7)})` : "mês inteiro"} · mesmo cálculo da folha para assinatura</span>
+        </div>
+        <table>
+          <thead><tr><th>Funcionário</th><th>Dias com registro</th><th>Faltas · justificadas</th><th>Horas trabalhadas</th><th>Carga prevista</th><th>Saldo</th><th>A tratar</th></tr></thead>
+          <tbody>{resumo.map(r=>(
+            <tr key={r.c.id}>
+              <td style={{fontWeight:600}}>{r.c.nome}<div style={{fontSize:11.5,color:"var(--muted)",fontWeight:400}}>{r.carga}</div></td>
+              <td className="mono">{r.diasTrab}</td>
+              <td className="mono" style={{color:r.faltas?"var(--bad)":undefined}}>{r.faltas} · {r.justif}</td>
+              <td className="mono">{hhmm(r.total)}</td>
+              <td className="mono" title={r.origem}>{hhmm(r.prev)}</td>
+              <td className="mono" style={{fontWeight:700,color:r.saldo==null?undefined:r.saldo<-0.01?"var(--bad)":r.saldo>0.01?"var(--ok)":undefined}}>{r.saldo==null?"—":(r.saldo>0?"+":"")+hhmm(r.saldo)}</td>
+              <td>{r.aTratar ? <span style={{color:"var(--warn)",fontWeight:600,fontSize:12.5}}>{r.aTratar} dia(s)</span> : <span style={{color:"var(--ok)",fontWeight:600,fontSize:12.5}}>✓ tudo tratado</span>}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>}
       <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:12}}>
         <div className="tabs" style={{marginBottom:0}}>
           <button className={vis==="pendentes"?"on":""} onClick={()=>setVis("pendentes")}>A tratar <span style={{marginLeft:4,fontSize:11,fontWeight:700,padding:"1px 7px",borderRadius:999,background:pendentes.length?"var(--warn)":"#C6D0D4",color:"#fff"}}>{pendentes.length}</span></button>
@@ -737,7 +761,9 @@ function OcorrenciaModal({ o, colabs, onClose, onSave }){
 const DS_F=["dom","seg","ter","qua","qui","sex","sáb"];
 const hhmm=(h)=>{ if(h==null||isNaN(h)) return "—"; const neg=h<0; let m=Math.round(Math.abs(h)*60); return (neg?"−":"")+Math.floor(m/60)+"h"+String(m%60).padStart(2,"0"); };
 const NOME_COD={F:"Folga",FE:"Férias",LC:"Licença",AB:"Liberado (abonado)"};
-function FolhasAssinatura({ ano, mes, colabs, regs, esc, ocos }){
+// cálculo do mês de um funcionário (usado pela folha impressa e pelo resumo na tela).
+// "ate": data limite (aaaa-mm-dd) para o saldo até hoje; sem ela, vale o mês inteiro.
+function calcMes({ ano, mes, c, regs, esc, ocos, ate }){
   const D=new Date(ano,mes+1,0).getDate();
   const mk=ano+"-"+String(mes+1).padStart(2,"0");
   const grade=(esc&&esc.escalas&&esc.escalas[mk])||{};
@@ -745,44 +771,54 @@ function FolhasAssinatura({ ano, mes, colabs, regs, esc, ocos }){
   const turnos=(esc&&Array.isArray(esc.turnos)&&esc.turnos.length) ? esc.turnos
     : [{sigla:"I",horas:(esc&&esc.horas&&esc.horas.I)??8},{sigla:"M",horas:(esc&&esc.horas&&esc.horas.M)??4},{sigla:"T",horas:(esc&&esc.horas&&esc.horas.T)??4},{sigla:"S",horas:(esc&&esc.horas&&esc.horas.S)??5}];
   const horasTurno=(cod)=>{ const t=turnos.find(x=>x.sigla===cod); return t ? (+t.horas||0) : 0; };
+  const iso=(d)=>mk+"-"+String(d).padStart(2,"0");
+  const limite = ate && ate<iso(D) ? ate : iso(D);
+  const meus=regs.filter(r=>String(r.colaborador_id)===String(c.id));
+  const porDia={}; meus.forEach(r=>{ const k=_dl(r.momento); (porDia[k]=porDia[k]||[]).push(r); });
+  const minhaGrade=grade[c.id]||{};
+  const temEscala=Object.keys(minhaGrade).length>0;
+  let total=0, diasTrab=0, alertas=0, faltas=0, justif=0, semReg=0, abonadoH=0, previstoEscala=0, diasAte=0;
+  const minhasOcos=Object.fromEntries((ocos||[]).filter(o=>String(o.colaborador_id)===String(c.id)).map(o=>[o.dia,o]));
+  const hojeF=_dl(new Date());
+  const linhas=[];
+  for(let d=1;d<=D;d++){
+    const k=iso(d), w=new Date(ano,mes,d).getDay(), its=porDia[k]||[], cod=minhaGrade[d]||"";
+    const conta = k<=limite; if(conta) diasAte++;
+    const a=its.length ? analisarDia(its) : null;
+    if(a && conta){ total+=a.horas; diasTrab++; if(a.alertas.length) alertas++; }
+    if(conta) previstoEscala+=horasTurno(cod);
+    const obs=[]; const oco=minhasOcos[k];
+    // ocorrência lançada na mão vem primeiro (falta, atestado, folga...)
+    if(oco){ obs.push((oco.tipo==="falta"?"FALTA":OCO_CURTO[oco.tipo])+(oco.obs?`: ${oco.obs}`:""));
+      if(conta){ if(oco.tipo==="falta") faltas++; else if(oco.tipo==="falta_justificada") justif++;
+        if(OCO_ABONA.includes(oco.tipo)) abonadoH+=horasTurno(cod); } }
+    else if(!its.length && cod && !COD_NAO_TRAB.includes(cod) && k<hojeF){ obs.push("Sem registro de ponto"); if(conta) semReg++; }
+    if(feriados.has(d)) obs.push("Feriado");
+    if(cod && NOME_COD[cod]) obs.push(NOME_COD[cod]);
+    if(a){ a.alertas.forEach(x=>obs.push(x.t)); (a.infos||[]).forEach(x=>obs.push(x.t)); }
+    if(a && a.its.length>4) obs.push(a.its.length+" batidas");
+    linhas.push({d,w,cod,a,obs,alerta:!!((a&&a.alertas.length) || (oco&&oco.tipo==="falta"))});
+  }
+  // carga prevista: pela Escala do mês; sem escala, pela carga contratada (proporcional aos dias até a data limite)
+  let prev=null, origem="";
+  // dias justificados (atestado, folga, férias, abono, feriado) não contam como horas devidas
+  if(temEscala){ prev=previstoEscala-abonadoH; origem="conforme a escala do mês"+(abonadoH?", sem os dias justificados":""); }
+  else if(c.carga_mensal!=null){ prev=Number(c.carga_mensal)*diasAte/D; origem="carga mensal contratada"+(diasAte<D?", proporcional":""); }
+  else if(c.carga_horaria){ prev=Number(c.carga_horaria)*diasAte/7; origem=`${c.carga_horaria}h/semana × ${diasAte} dias ÷ 7`; }
+  const saldo = prev==null ? null : total-prev;
+  const carga = c.carga_mensal!=null ? `${c.carga_mensal}h/mês` : c.carga_horaria ? `${c.carga_horaria}h/semana` : "não informada";
+  return { D, feriados, linhas, total, diasTrab, alertas, faltas, justif, semReg, prev, origem, saldo, carga };
+}
+
+function FolhasAssinatura({ ano, mes, colabs, regs, esc, ocos }){
+  const D=new Date(ano,mes+1,0).getDate();
   const iso=(d)=>ano+"-"+String(mes+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");
   const periodo=`01/${String(mes+1).padStart(2,"0")}/${ano} a ${D}/${String(mes+1).padStart(2,"0")}/${ano}`;
   const fmtDt=(s)=> s ? s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4) : "—";
   const parcial = _dl(new Date()) <= iso(D);  // imprimiu antes de o mês acabar
 
   return <div className="folhas">{colabs.map(c=>{
-    const meus=regs.filter(r=>String(r.colaborador_id)===String(c.id));
-    const porDia={}; meus.forEach(r=>{ const k=_dl(r.momento); (porDia[k]=porDia[k]||[]).push(r); });
-    const minhaGrade=grade[c.id]||{};
-    const temEscala=Object.keys(minhaGrade).length>0;
-    let total=0, diasTrab=0, alertas=0, faltas=0, justif=0, semReg=0, abonadoH=0;
-    const minhasOcos=Object.fromEntries((ocos||[]).filter(o=>String(o.colaborador_id)===String(c.id)).map(o=>[o.dia,o]));
-    const hojeF=_dl(new Date());
-    const linhas=[];
-    for(let d=1;d<=D;d++){
-      const k=iso(d), w=new Date(ano,mes,d).getDay(), its=porDia[k]||[], cod=minhaGrade[d]||"";
-      const a=its.length ? analisarDia(its) : null;
-      if(a){ total+=a.horas; diasTrab++; if(a.alertas.length) alertas++; }
-      const obs=[]; const oco=minhasOcos[k];
-      // ocorrência lançada na mão vem primeiro (falta, atestado, folga...)
-      if(oco){ obs.push((oco.tipo==="falta"?"FALTA":OCO_CURTO[oco.tipo])+(oco.obs?`: ${oco.obs}`:""));
-        if(oco.tipo==="falta") faltas++; else if(oco.tipo==="falta_justificada") justif++;
-        if(OCO_ABONA.includes(oco.tipo)) abonadoH+=horasTurno(cod); }
-      else if(!its.length && cod && !COD_NAO_TRAB.includes(cod) && k<hojeF){ obs.push("Sem registro de ponto"); semReg++; }
-      if(feriados.has(d)) obs.push("Feriado");
-      if(cod && NOME_COD[cod]) obs.push(NOME_COD[cod]);
-      if(a){ a.alertas.forEach(x=>obs.push(x.t)); (a.infos||[]).forEach(x=>obs.push(x.t)); }
-      if(a && a.its.length>4) obs.push(a.its.length+" batidas");
-      linhas.push({d,w,cod,a,obs,alerta:!!((a&&a.alertas.length) || (oco&&oco.tipo==="falta"))});
-    }
-    // carga prevista: pela Escala do mês; sem escala, pela carga contratada
-    let prev=null, origem="";
-    // dias justificados (atestado, folga, férias, abono, feriado) não contam como horas devidas
-    if(temEscala){ prev=Object.values(minhaGrade).reduce((t,cod)=>t+horasTurno(cod),0)-abonadoH; origem="conforme a escala do mês"+(abonadoH?", sem os dias justificados":""); }
-    else if(c.carga_mensal!=null){ prev=Number(c.carga_mensal); origem="carga mensal contratada"; }
-    else if(c.carga_horaria){ prev=Number(c.carga_horaria)*D/7; origem=`${c.carga_horaria}h/semana × ${D} dias ÷ 7`; }
-    const saldo = prev==null ? null : total-prev;
-    const carga = c.carga_mensal!=null ? `${c.carga_mensal}h/mês` : c.carga_horaria ? `${c.carga_horaria}h/semana` : "não informada";
+    const { feriados, linhas, total, diasTrab, alertas, faltas, justif, semReg, prev, origem, saldo, carga } = calcMes({ ano, mes, c, regs, esc, ocos });
     const hm=(r)=> r ? fmtH(r.momento) : "";
     return (
       <div className="folha" key={c.id}>
