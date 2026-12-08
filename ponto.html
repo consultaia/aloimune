@@ -409,6 +409,13 @@ const OCO_CURTO={falta:"Falta",falta_justificada:"Falta justificada",folga:"Folg
 // dias que não contam como devidos na carga prevista (justificados)
 const OCO_ABONA=["falta_justificada","folga","ferias","abono","feriado"];
 const COD_NAO_TRAB=["","F","FE","LC","AB"];
+// horas digitadas pela coordenação: "2h30", "-1:15", "2,5", "−0h45"
+function lerHoras(t){ const s=String(t||"").trim().replace("−","-").replace(/\s/g,""); if(!s) return null;
+  const neg=s.startsWith("-"); const x=s.replace(/^[-+]/,"");
+  let m=x.match(/^(\d+)[h:](\d{1,2})?$/i); let v=null;
+  if(m) v=Number(m[1])+(m[2]?Number(m[2])/60:0); else if(/^\d+([.,]\d+)?$/.test(x)) v=Number(x.replace(",","."));
+  return v==null ? null : Math.round((neg?-v:v)*100)/100; }
+const hhmmEdit=(h)=>{ const neg=h<0; let m=Math.round(Math.abs(h)*60); return (neg?"-":"")+Math.floor(m/60)+"h"+String(m%60).padStart(2,"0"); };
 const BANCO_TIPOS=[["saldo_inicial","Saldo inicial (horas de antes da plataforma)"],["compensacao_folga","Compensação com folga"],["pagamento","Pagamento de horas extras"],["ajuste","Ajuste manual"]];
 const BANCO_NOME={fechamento:"Fechamento do mês",saldo_inicial:"Saldo inicial",compensacao_folga:"Compensação com folga",pagamento:"Horas extras pagas",ajuste:"Ajuste"};
 // banco de horas de um funcionário no mês: saldo anterior (tudo antes do mês), movimentos do mês e fechamento gravado
@@ -437,6 +444,7 @@ function Espelho(){
   const [banco,setBanco]=useState([]);         // lançamentos do banco de horas (todos os meses)
   const [semTabBanco,setSemTabBanco]=useState(false);
   const [extrato,setExtrato]=useState(null);   // funcionário com o extrato do banco aberto
+  const [fechando,setFechando]=useState(null); // conferência do fechamento (decisão da coordenação)
 
   async function load(){
     setLoading(true);
@@ -574,9 +582,14 @@ function Espelho(){
       const m=calcMes({ ano, mes, c, regs, esc, ocos, ate: mesAtual ? hojeIso : null });
       const bm=bancoMes(banco, c.id, ano, mes);
       // mês fechado: vale o saldo gravado (o que foi assinado); avisa se o cálculo mudou depois
-      const saldoMes = bm.fechamento ? Number(bm.fechamento.horas) : (m.saldo||0);
-      const mudou = bm.fechamento && m.saldo!=null && !mesAtual && Math.abs(m.saldo-Number(bm.fechamento.horas))>0.02;
-      return { c, ...m, ...bm, saldoMes, mudou, acumulado: bm.anterior+saldoMes+bm.movMes,
+      const det = bm.fechamento && bm.fechamento.detalhe || {};
+      const calcFech = bm.fechamento ? (det.calculado!=null ? Number(det.calculado) : Number(bm.fechamento.horas)) : null;
+      const saldoMes = bm.fechamento ? calcFech : (m.saldo||0);
+      // o que vai (ou foi) para o banco: no mês fechado, o que a coordenação decidiu lançar
+      const lancadoMes = bm.fechamento ? Number(bm.fechamento.horas) : saldoMes;
+      const difLanc = bm.fechamento && Math.abs(lancadoMes-saldoMes)>0.004;
+      const mudou = bm.fechamento && m.saldo!=null && !mesAtual && Math.abs(m.saldo-calcFech)>0.02;
+      return { c, ...m, ...bm, saldoMes, lancadoMes, difLanc, naoLancado: bm.fechamento && det.lancado===false, mudou, acumulado: bm.anterior+lancadoMes+bm.movMes,
         aTratar: pendentes.filter(l=>String(l.colab)===String(c.id)).length }; })
     .filter(r=> r.diasTrab || r.faltas || r.justif || r.semReg || r.aTratar || r.temLancamentos || selC);
   const naTela = colabs.filter(c=> !selC || String(c.id)===String(selC));
@@ -584,22 +597,28 @@ function Espelho(){
   const mesFechado = naTela.length>0 && fechados.length===naTela.length;
 
   // ---- banco de horas
-  async function fecharMes(){
-    const quem = selC ? (nomes[selC]||"este funcionário") : `todos os ${naTela.length} funcionários`;
+  // 1) confere: abre a tela em que a coordenação decide, por funcionário, se lança e quanto
+  function fecharMes(){
     if(fimMes>=hojeIso && !confirm(`${MESES_P[mes]} ainda não terminou. Fechar mesmo assim?`)) return;
     if(pendentes.length && !confirm(`Ainda há ${pendentes.length} dia(s) a tratar. Fechar o mês mesmo assim?`)) return;
-    if(!confirm(`Fechar ${MESES_P[mes]}/${ano} para ${quem}?\n\nO saldo do mês de cada um fica gravado no banco de horas e passa para o mês seguinte. Para mudar depois, é preciso reabrir o mês.`)) return;
-    const novos=naTela.map(c=>{ const m=calcMes({ ano, mes, c, regs, esc, ocos });
-      return m.saldo==null ? null : { colaborador_id:String(c.id), tipo:"fechamento", referencia:iniMes, horas:Math.round(m.saldo*100)/100,
-        detalhe:{ trabalhadas:Math.round(m.total*100)/100, prevista:Math.round(m.prev*100)/100, faltas:m.faltas, justificadas:m.justif, dias:m.diasTrab, origem:m.origem } }; }).filter(Boolean);
-    const semCarga=naTela.length-novos.length;
+    setFechando(naTela.map(c=>{ const m=calcMes({ ano, mes, c, regs, esc, ocos });
+      const calc = m.saldo==null ? null : Math.round(m.saldo*100)/100;
+      return { c, m, calc, lancar: calc!=null, horas: calc==null ? "" : hhmmEdit(calc), obs:"" }; }));
+  }
+  // 2) grava: um fechamento por funcionário (mesmo quando não lança nada, para o mês ficar fechado)
+  async function gravarFechamento(linhas){
+    const novos=linhas.map(l=>{ const lancado = l.lancar ? lerHoras(l.horas) : 0;
+      return { colaborador_id:String(l.c.id), tipo:"fechamento", referencia:iniMes, horas: lancado==null ? 0 : lancado, obs:(l.obs||"").trim()||null,
+        detalhe:{ calculado:l.calc, lancado: l.lancar, editado: l.lancar && l.calc!=null && Math.abs((lancado||0)-l.calc)>0.004,
+          trabalhadas:Math.round(l.m.total*100)/100, prevista:l.m.prev==null?null:Math.round(l.m.prev*100)/100, faltas:l.m.faltas, justificadas:l.m.justif, dias:l.m.diasTrab, origem:l.m.origem } }; });
+    if(novos.some((n,k)=>linhas[k].lancar && lerHoras(linhas[k].horas)==null)) return "Confira as horas: use o formato 2h30, 2:30 ou 2,5 (com − na frente para débito).";
     if(sb){
-      const d=await sb.from("ponto_banco").delete().eq("tipo","fechamento").eq("referencia",iniMes).in("colaborador_id",naTela.map(c=>String(c.id)));
-      if(d.error) return alert(d.error.message);
-      if(novos.length){ const r=await sb.from("ponto_banco").insert(novos); if(r.error) return alert(r.error.message); }
+      const d=await sb.from("ponto_banco").delete().eq("tipo","fechamento").eq("referencia",iniMes).in("colaborador_id",novos.map(n=>n.colaborador_id));
+      if(d.error) return d.error.message;
+      const r=await sb.from("ponto_banco").insert(novos); if(r.error) return r.error.message;
       await load();
-    } else setBanco(prev=>[...prev.filter(b=>!(b.tipo==="fechamento"&&b.referencia===iniMes&&naTela.some(c=>String(c.id)===String(b.colaborador_id)))), ...novos.map((n,i)=>({...n,id:"f"+Date.now()+i,criado_em:new Date().toISOString()}))]);
-    if(semCarga) alert(`${semCarga} funcionário(s) sem carga horária nem escala ficaram fora do fechamento.`);
+    } else setBanco(prev=>[...prev.filter(b=>!(b.tipo==="fechamento"&&b.referencia===iniMes&&novos.some(n=>n.colaborador_id===String(b.colaborador_id)))), ...novos.map((n,i)=>({...n,id:"f"+Date.now()+i,criado_em:new Date().toISOString()}))]);
+    setFechando(null); return null;
   }
   async function reabrirMes(){
     if(!confirm(`Reabrir ${MESES_P[mes]}/${ano}${selC?` para ${nomes[selC]||""}`:""}? O saldo gravado sai do banco de horas até fechar de novo.`)) return;
@@ -743,6 +762,7 @@ function Espelho(){
               <td className="mono">{hhmm(r.total)}</td>
               <td className="mono" title={r.origem}>{hhmm(r.prev)}</td>
               <td className="mono" style={{fontWeight:700,color:cor(r.saldoMes)}}>{r.prev==null&&!r.fechamento?"—":sg(r.saldoMes)}{r.fechamento && <span title="Saldo gravado no fechamento" style={{marginLeft:4}}>🔒</span>}
+                {r.difLanc && <div style={{fontSize:11,color:"#6D28D9",fontWeight:600}} title={r.fechamento.obs||""}>{r.naoLancado ? "não lançado no banco" : `lançado no banco: ${sg(r.lancadoMes)}`}</div>}
                 {r.mudou && <div style={{fontSize:11,color:"var(--warn)",fontWeight:600}} title="O ponto foi alterado depois do fechamento. Reabra e feche o mês de novo para atualizar.">⚠ hoje daria {sg(r.saldo)}</div>}</td>
               <td className="mono" style={{color:cor(r.anterior)}}>{sg(r.anterior)}</td>
               <td className="mono" style={{color:cor(r.movMes)}}>{r.movs.length ? sg(r.movMes) : "—"}</td>
@@ -813,9 +833,46 @@ function Espelho(){
       </div>
       {edit && <BatidaModal b={edit} colabs={colabs} onClose={()=>setEdit(null)} onSave={salvar} onDel={excluir} />}
       {ocoEdit && <OcorrenciaModal o={ocoEdit} colabs={colabs} onClose={()=>setOcoEdit(null)} onSave={salvarOco} />}
+      {fechando && <FechamentoModal linhas={fechando} titulo={`${MESES_P[mes]}/${ano}`} onClose={()=>setFechando(null)} onSave={gravarFechamento} />}
       {extrato && <BancoModal ini={extrato} colabs={colabs} banco={banco} onClose={()=>setExtrato(null)} onSave={salvarLancamento} onDel={apagarLancamento} />}
     </div>
   );
+}
+
+/* conferência do fechamento: a coordenação decide, por funcionário, se lança o saldo no banco e quanto */
+function FechamentoModal({ linhas: ini, titulo, onClose, onSave }){
+  const [ls,setLs]=useState(ini); const [err,setErr]=useState(""); const [s,setS]=useState(false);
+  const up=(i,patch)=>setLs(l=>l.map((x,k)=>k===i?{...x,...patch}:x));
+  const sg=(v)=>(v>0.004?"+":"")+hhmm(v); const cor=(v)=> v<-0.01?"var(--bad)":v>0.01?"var(--ok)":undefined;
+  async function salvar(){ setS(true); const e=await onSave(ls); setS(false); if(e) setErr(e); }
+  const inp={font:"inherit",padding:"7px 9px",border:"1px solid var(--line)",borderRadius:8,width:"100%",boxSizing:"border-box"};
+  const totLanc=ls.reduce((t,l)=>t+(l.lancar?(lerHoras(l.horas)||0):0),0);
+  return (
+    <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(18,33,43,.45)",display:"flex",alignItems:"flex-start",justifyContent:"center",zIndex:60,padding:"28px 14px",overflow:"auto"}}>
+      <div onClick={e=>e.stopPropagation()} className="card" style={{width:"min(860px,100%)",padding:"18px 20px",overflow:"visible"}}>
+        <h3 style={{margin:"0 0 4px",fontSize:18}}>Fechar {titulo}: o que vai para o banco de horas</h3>
+        <div style={{fontSize:13,color:"var(--muted)",marginBottom:12,lineHeight:1.5}}>Confira o saldo calculado de cada funcionário. Você pode <b>não lançar</b> (ex.: hora extra não autorizada) ou <b>lançar outro valor</b> (só parte das horas). O motivo fica registrado no extrato. A folha mostra o saldo calculado e o que foi lançado.</div>
+        {err && <div style={{background:"var(--bad-bg)",color:"var(--bad)",padding:"9px 12px",borderRadius:9,fontSize:13,marginBottom:10}}>{err}</div>}
+        <div style={{overflowX:"auto"}}><table>
+          <thead><tr><th>Funcionário</th><th>Saldo calculado</th><th>Lançar no banco?</th><th style={{width:120}}>Horas a lançar</th><th>Motivo (se mudar)</th></tr></thead>
+          <tbody>{ls.map((l,i)=>{ const v=lerHoras(l.horas); const mudou=l.calc!=null && (!l.lancar || (v!=null && Math.abs(v-l.calc)>0.004)); return (
+            <tr key={l.c.id}>
+              <td style={{fontWeight:600}}>{l.c.nome}<div style={{fontSize:11.5,color:"var(--muted)",fontWeight:400}}>trabalhou {hhmm(l.m.total)} de {hhmm(l.m.prev)}</div></td>
+              <td className="mono" style={{fontWeight:700,color:l.calc==null?undefined:cor(l.calc)}}>{l.calc==null?"sem carga":sg(l.calc)}</td>
+              <td><label style={{display:"flex",gap:6,alignItems:"center",fontSize:13,cursor:"pointer"}}><input type="checkbox" checked={l.lancar} onChange={e=>up(i,{lancar:e.target.checked, horas: e.target.checked && !l.horas && l.calc!=null ? hhmmEdit(l.calc) : l.horas})} />{l.lancar?"sim":"não lançar"}</label></td>
+              <td><input style={{...inp,borderColor:l.lancar&&v==null?"var(--bad)":"var(--line)"}} value={l.horas} disabled={!l.lancar} onChange={e=>up(i,{horas:e.target.value})} placeholder="ex.: 2h30" />
+                {l.lancar && l.calc!=null && v!=null && Math.abs(v-l.calc)>0.004 && <button className="btn btn-ghost btn-sm" style={{marginTop:4,padding:"1px 7px",fontSize:11}} onClick={()=>up(i,{horas:hhmmEdit(l.calc)})}>usar calculado</button>}</td>
+              <td><input style={inp} value={l.obs} onChange={e=>up(i,{obs:e.target.value})} placeholder={mudou?"ex.: hora extra não autorizada":"opcional"} /></td>
+            </tr>); })}</tbody>
+        </table></div>
+        <div style={{display:"flex",alignItems:"center",gap:10,marginTop:14,flexWrap:"wrap"}}>
+          <span style={{fontSize:13,color:"var(--muted)"}}>Total lançado no banco neste fechamento: <b style={{color:cor(totLanc)}}>{sg(totLanc)}</b></span>
+          <div style={{flex:1}}></div>
+          <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn btn-primary" onClick={salvar} disabled={s}>{s?"Fechando…":"🔒 Fechar mês"}</button>
+        </div>
+      </div>
+    </div>);
 }
 
 /* extrato do banco de horas de um funcionário + novo lançamento */
@@ -854,7 +911,8 @@ function BancoModal({ ini, colabs, banco, onClose, onSave, onDel }){
             <tr key={b.id}>
               <td className="mono" style={{whiteSpace:"nowrap"}}>{b.tipo==="fechamento" ? MESES_C[Number(b.referencia.slice(5,7))-1]+"/"+b.referencia.slice(0,4) : fmtDt(b.referencia)}</td>
               <td><b style={{fontSize:13}}>{BANCO_NOME[b.tipo]||b.tipo}</b>
-                {b.tipo==="fechamento" && b.detalhe && <div style={{fontSize:11.5,color:"var(--muted)"}}>trabalhou {hhmm(b.detalhe.trabalhadas)} de {hhmm(b.detalhe.prevista)} previstas{b.detalhe.faltas?` · ${b.detalhe.faltas} falta(s)`:""}</div>}
+                {b.tipo==="fechamento" && b.detalhe && <div style={{fontSize:11.5,color:"var(--muted)"}}>trabalhou {hhmm(b.detalhe.trabalhadas)} de {hhmm(b.detalhe.prevista)} previstas{b.detalhe.faltas?` · ${b.detalhe.faltas} falta(s)`:""}
+                  {b.detalhe.calculado!=null && (b.detalhe.lancado===false || b.detalhe.editado) && <div style={{color:"#6D28D9",fontWeight:600}}>saldo calculado {sg(Number(b.detalhe.calculado))} · {b.detalhe.lancado===false?"coordenação decidiu não lançar":"coordenação lançou outro valor"}</div>}</div>}
                 {b.obs && <div style={{fontSize:11.5,color:"var(--muted)"}}>{b.obs}</div>}</td>
               <td className="mono" style={{fontWeight:700,color:cor(Number(b.horas))}}>{sg(Number(b.horas))}</td>
               <td className="mono" style={{color:cor(b.acumulado)}}>{sg(b.acumulado)}</td>
@@ -976,8 +1034,10 @@ function FolhasAssinatura({ ano, mes, colabs, regs, esc, ocos, banco }){
     const { feriados, linhas, total, diasTrab, alertas, faltas, justif, semReg, prev, origem, saldo: saldoCalc, carga } = calcMes({ ano, mes, c, regs, esc, ocos });
     // banco de horas: mês fechado usa o saldo gravado; acumulado = anterior + mês + compensações/pagamentos do mês
     const bm=bancoMes(banco, c.id, ano, mes);
-    const saldo = bm.fechamento ? Number(bm.fechamento.horas) : saldoCalc;
-    const acumulado = bm.anterior + (saldo||0) + bm.movMes;
+    const det = bm.fechamento && bm.fechamento.detalhe || {};
+    const saldo = bm.fechamento ? (det.calculado!=null ? Number(det.calculado) : Number(bm.fechamento.horas)) : saldoCalc;
+    const lancado = bm.fechamento ? Number(bm.fechamento.horas) : (saldo||0);   // o que entrou no banco
+    const acumulado = bm.anterior + lancado + bm.movMes;
     const sgF=(v)=>(v>0.004?"+":"")+hhmm(v);
     const hm=(r)=> r ? fmtH(r.momento) : "";
     return (
@@ -1005,7 +1065,8 @@ function FolhasAssinatura({ ano, mes, colabs, regs, esc, ocos, banco }){
           <div><span>Faltas · justificadas</span><b>{faltas} · {justif}</b></div>
           <div><span>Horas trabalhadas</span><b>{hhmm(total)}</b></div>
           <div><span>Carga prevista{origem?` (${origem})`:""}</span><b>{hhmm(prev)}</b></div>
-          <div><span>Saldo do mês{bm.fechamento?" (fechado)":""}</span><b>{saldo==null?"—":(saldo>0?"+":"")+hhmm(saldo)}</b></div>
+          <div><span>Saldo do mês{bm.fechamento?" (fechado)":""}</span><b>{saldo==null?"—":(saldo>0?"+":"")+hhmm(saldo)}</b>
+            {bm.fechamento && Math.abs(lancado-(saldo||0))>0.004 && <span style={{textTransform:"none",marginTop:2}}>{det.lancado===false?"não lançado no banco":`lançado no banco: ${sgF(lancado)}`}{bm.fechamento.obs?` (${bm.fechamento.obs})`:""}</span>}</div>
         </div>
         <div className="tots" style={{gridTemplateColumns:"repeat(3,1fr)",marginTop:0}}>
           <div><span>Banco de horas — saldo anterior</span><b>{sgF(bm.anterior)}</b></div>
