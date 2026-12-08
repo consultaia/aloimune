@@ -3,7 +3,7 @@
 -- Só LÊ, não muda nada. Rode no SQL Editor do projeto da Aloimune.
 -- Resultado: "✓ Tudo certo" ou uma linha para cada coisa que falta,
 -- dizendo qual arquivo .sql do projeto cria aquilo.
--- Gerado a partir do código das telas (35 tabelas, 262 colunas).
+-- Gerado a partir do código das telas (36 tabelas, 271 colunas).
 -- ==========================================================================
 with esperado(tabela, coluna) as (values
   ('agendamentos','confirmacao_enviada_em'),
@@ -241,6 +241,15 @@ with esperado(tabela, coluna) as (values
   ('perfis','id'),
   ('perfis','nome'),
   ('perfis','papel'),
+  ('ponto_banco','colaborador_id'),
+  ('ponto_banco','criado_em'),
+  ('ponto_banco','criado_por'),
+  ('ponto_banco','detalhe'),
+  ('ponto_banco','horas'),
+  ('ponto_banco','id'),
+  ('ponto_banco','obs'),
+  ('ponto_banco','referencia'),
+  ('ponto_banco','tipo'),
   ('ponto_biometria','colaborador_id'),
   ('ponto_biometria','consentimento_em'),
   ('ponto_biometria','descritor'),
@@ -299,6 +308,7 @@ origem(tabela, arquivo) as (values
   ('leituras','telas'),
   ('lotes','telas'),
   ('perfis','telas'),
+  ('ponto_banco','ponto-banco.sql'),
   ('ponto_biometria','telas'),
   ('ponto_ocorrencias','ponto-ocorrencias.sql'),
   ('ponto_tratados','ponto-tratados.sql'),
