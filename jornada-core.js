@@ -63,7 +63,9 @@ function calcTrilha(p, cx){
   if(prox){ prox.c.prox=true; if((prox.c.st==="pendente"||prox.c.st==="a_agendar") && prox.c.data && prox.c.data<h){ prox.c.atrasado=true; } }
   const st = !prox ? "fim" : prox.c.atrasado ? "atrasado" : prox.c.st;
   const nFeito=ets.filter(e=>cel[e.id] && cel[e.id].st==="feito").length;
-  return { cel, prox, st, ultData, nFeito, due: prox ? prox.c.data : null };
+  // conduta definida = existe um próximo passo COM data (agendado, ou aguardando/a agendar com prazo)
+  const semConduta = !prox || (prox.c.st!=="agendado" && !prox.c.data);
+  return { cel, prox, st, ultData, nFeito, due: prox ? prox.c.data : null, semConduta };
 }
 
 /* ===== AVISOS AUTOMÁTICOS (para a coordenação) =====
@@ -74,16 +76,19 @@ function calcTrilha(p, cx){
      pos_vencido próximo passo do pós-consulta com prazo vencido (que não é etapa da trilha)
      pendencia   pendência (exame, resultado, retorno…) vencida
      sem_baixa   horário que já passou e ficou "agendado" na Agenda (foi ou faltou?)
-     agendar     próximo passo vence em até 7 dias e não está agendado
+     sem_conduta paciente ativa sem próximo passo com data (não some até a conduta ser definida ou ela ter alta)
+     agendar     próximo passo vence em até 7 dias e não está agendado (avisa ANTES de atrasar)
+     aguardando  etapa "aguardando" com prazo nos próximos 7 dias — confirmar se andou
+     pend_vence  pendência / pós-consulta vencendo nos próximos 7 dias
+     planejar    próximo passo vence em 8 a 21 dias — já dá para agendar
      sem_pos     consulta realizada há 2+ dias sem acompanhamento pós-consulta registrado
      parada      sem nenhum movimento há 60+ dias
-     inicio      cadastrada sem nada feito nem agendado
      cadastro    falta telefone ou consentimento (LGPD)
    Cada aviso tem uma chave: tratado/adiado pela equipe, só volta se a situação mudar
    ou quando chega a data combinada (ex.: "não atendeu — ligar amanhã"). */
 const ehConsulta=(t)=> /consulta|retorno|avalia/i.test(t||"Consulta");
 function avisos(pacs, cx, tratados){
-  const h=hojeStr(), em7=addD(h,7), out=[];
+  const h=hojeStr(), em7=addD(h,7), em21=addD(h,21), out=[];
   const oculto={}; (tratados||[]).forEach(d=>{ if(!d.ate || d.ate>h) oculto[d.paciente_id+"|"+d.chave]=true; });
   pacs.forEach(p=>{
     if(p.etapa==="gestante") return;
@@ -116,10 +121,21 @@ function avisos(pacs, cx, tratados){
       else if(c.st==="a_agendar" && !c.atrasado && c.data && c.data<=em7)
         add({tipo:"agendar",sev:"warn",chave:"agendar|"+e.id+"|"+c.data,ref:c.data,etapa:e,due:c.data,titulo:`Agendar ${e.nome} até ${dd(c.data)}`,
           porque:`${ultAnt?`Fez ${ultAnt} em ${dd(t.ultData)}; `:""}o prazo desta etapa vence ${c.data===h?"hoje":"em "+diasEntre(h,c.data)+" dia(s)"} e ainda não há horário.`,acao:"contato"});
-      else if(c.st==="a_agendar" && !c.data && t.nFeito===0 && !futuro)
-        add({tipo:"inicio",sev:"warn",chave:"inicio|"+e.id,etapa:e,titulo:`Ainda sem ${e.nome} marcada`,
-          porque:`Está cadastrada${p.criado_em?" desde "+dd(String(p.criado_em).slice(0,10)):""}, mas não tem nada feito nem agendado.`,acao:"contato"});
+      else if(c.st==="a_agendar" && !c.atrasado && c.data && c.data<=em21)
+        add({tipo:"planejar",sev:"prox",chave:"planejar|"+e.id+"|"+c.data,ref:c.data,etapa:e,due:c.data,titulo:`Já pode agendar ${e.nome} (prazo ${dd(c.data)})`,
+          porque:`${ultAnt?`Fez ${ultAnt} em ${dd(t.ultData)}. `:""}Faltam ${diasEntre(h,c.data)} dias para o prazo — agendando agora ela não atrasa.`,acao:"contato"});
+      else if(c.st==="pendente" && !c.atrasado && c.data && c.data<=em7)
+        add({tipo:"aguardando",sev:"warn",chave:"aguardando|"+e.id+"|"+c.data,ref:c.data,etapa:e,due:c.data,titulo:`${e.nome}: prazo em ${c.data===h?"hoje":diasEntre(h,c.data)+" dia(s)"} (${dd(c.data)})`,
+          porque:`Está como "aguardando"${c.obs?` (${c.obs})`:""}. Confirme se andou — resultado, autorização ou decisão da paciente — antes de vencer.`,acao:"contato"});
     }
+    // 3b) SEM CONDUTA: toda paciente ativa precisa de um próximo passo com data. Não dá para dispensar:
+    //     some quando a conduta é definida (etapa agendada ou com prazo) ou quando ela recebe alta.
+    if(t.semConduta && !L.some(x=>x.tipo==="faltou"||x.tipo==="sem_baixa"))
+      add({tipo:"sem_conduta",sev:"bad",fixo:true,chave:"conduta|"+(t.prox?t.prox.e.id:"fim"),etapa:t.prox?t.prox.e:null,
+        titulo: !t.prox ? "Trilha completa — definir alta ou próxima conduta" : `Sem conduta definida · próximo: ${t.prox.e.nome}`,
+        porque: !t.prox ? "Todas as etapas estão feitas ou não se aplicam, mas ela continua ativa na lista. Dê alta ou defina o que vem agora."
+          : t.nFeito===0 ? `Está cadastrada${p.criado_em?" desde "+dd(String(p.criado_em).slice(0,10)):""} sem nada feito nem agendado. Defina a data do primeiro passo.`
+          : `${ultAnt?`Último passo: ${ultAnt} em ${dd(t.ultData)}. `:""}"${t.prox.e.nome}" não tem data nem prazo — ninguém sabe quando ela volta.`,acao:"conduta"});
     // 4) pós-consulta vencido que não virou etapa da trilha (ex.: "Outro")
     (cx.acompTodos||cx.acomp||[]).filter(x=>x.situacao!=="concluido" && mesmaPac(x,p) && x.prazo && x.prazo<h).forEach(x=>{
       const passos=(Array.isArray(x.proximos_passos)?x.proximos_passos:[]).map(k=>k==="outro"?(x.proximo_passo_outro||"Outro"):(PASSO_H[k]||k));
@@ -130,6 +146,15 @@ function avisos(pacs, cx, tratados){
     (cx.pends||[]).filter(x=>x.paciente_id===p.id && x.status==="aberta" && x.vencimento && x.vencimento<h && !String(x.descricao||"").startsWith("Pós-consulta: ")).forEach(x=>
       add({tipo:"pendencia",sev:"bad",chave:"pend|"+x.id,ref:x.vencimento,pend:x,titulo:`Pendência vencida: ${PEND_NOME[x.tipo]||x.tipo}${x.descricao?" · "+x.descricao:""}`,
         porque:`Venceu em ${dd(x.vencimento)} (há ${diasEntre(x.vencimento,h)} dia(s)) e continua aberta.`,acao:"pendencia"}));
+    // 5b) avisar ANTES: pós-consulta e pendências que vencem nos próximos 7 dias
+    (cx.acompTodos||cx.acomp||[]).filter(x=>x.situacao!=="concluido" && mesmaPac(x,p) && x.prazo && x.prazo>=h && x.prazo<=em7).forEach(x=>{
+      const passos=(Array.isArray(x.proximos_passos)?x.proximos_passos:[]).map(k=>k==="outro"?(x.proximo_passo_outro||"Outro"):(PASSO_H[k]||k));
+      if(passos.length && passos.every(n=>{ const e=etapaDe(n,cx.etapas); return e && t.cel[e.id]; })) return;
+      add({tipo:"pend_vence",sev:"warn",chave:"posv|"+(x.id||x.prazo),ref:x.prazo,titulo:`Pós-consulta vence ${x.prazo===h?"hoje":"em "+diasEntre(h,x.prazo)+" dia(s)"}: ${passos.join(" + ")||"próximo passo"}`,
+        porque:`Prazo ${dd(x.prazo)}${x.responsavel?" · responsável "+x.responsavel:""}.`,acao:"contato"}); });
+    (cx.pends||[]).filter(x=>x.paciente_id===p.id && x.status==="aberta" && x.vencimento && x.vencimento>=h && x.vencimento<=em7 && !String(x.descricao||"").startsWith("Pós-consulta: ")).forEach(x=>
+      add({tipo:"pend_vence",sev:"warn",chave:"pendv|"+x.id,ref:x.vencimento,pend:x,titulo:`Pendência vence ${x.vencimento===h?"hoje":"em "+diasEntre(h,x.vencimento)+" dia(s)"}: ${PEND_NOME[x.tipo]||x.tipo}${x.descricao?" · "+x.descricao:""}`,
+        porque:`Prazo ${dd(x.vencimento)}. Resolva antes de vencer.`,acao:"pendencia"}));
     // 6) consulta realizada sem pós-consulta registrado
     const ultCons=passados.find(a=>a.status==="realizado" && ehConsulta(a.tipo));
     if(ultCons && diasEntre(ultCons.data,h)>=2 && diasEntre(ultCons.data,h)<=45 &&
@@ -137,20 +162,49 @@ function avisos(pacs, cx, tratados){
       add({tipo:"sem_pos",sev:"warn",chave:"sem_pos|"+ultCons.data,ref:ultCons.data,titulo:`Consulta de ${dd(ultCons.data)} sem pós-consulta`,
         porque:`${ultCons.tipo||"Consulta"}${ultCons.profissional?" com "+ultCons.profissional:""} foi realizada, mas ninguém registrou o próximo passo no Acompanhamento.`,acao:"acompanhamento"});
     // 7) parada
-    if(!L.some(x=>x.sev==="bad") && !futuro && ultMov && diasEntre(ultMov,h)>=60 && t.st!=="fim")
+    if(!L.some(x=>x.sev==="bad") && !t.semConduta && !futuro && ultMov && diasEntre(ultMov,h)>=60 && t.st!=="fim")
       add({tipo:"parada",sev:"warn",chave:"parada|"+ultMov,ref:ultMov,titulo:`Sem movimento há ${diasEntre(ultMov,h)} dias`,
         porque:`O último passo foi em ${dd(ultMov)} e não há nada agendado. Vale ligar para saber como ela está.`,acao:"contato"});
     // 8) cadastro incompleto
     const falta=[!p.telefone&&"telefone", !p.consentimento_em&&"consentimento LGPD"].filter(Boolean);
     if(falta.length) add({tipo:"cadastro",sev:"info",chave:"cadastro|"+falta.join(","),titulo:`Cadastro sem ${falta.join(" e ")}`,
       porque:!p.telefone?"Sem telefone a equipe não consegue fazer o contato dos próximos passos.":"Registre a autorização da paciente para o uso dos dados (LGPD).",acao:"cadastro"});
-    L.forEach(a=>{ const id=p.id+"|"+a.chave; if(!oculto[id]) out.push({...a,p,t,id}); });
+    L.forEach(a=>{ const id=p.id+"|"+a.chave; if(a.fixo || !oculto[id]) out.push({...a,p,t,id}); });
   });
-  const R={bad:0,warn:1,info:2}; return out.sort((a,b)=>(R[a.sev]-R[b.sev]) || String(a.ref||"9999").localeCompare(String(b.ref||"9999")));
+  const R={bad:0,warn:1,prox:2,info:3}; return out.sort((a,b)=>(R[a.sev]-R[b.sev]) || String(a.ref||"9999").localeCompare(String(b.ref||"9999")));
 }
 const PEND_NOME={ exame_solicitado:"Exame solicitado", resultado_avaliar:"Resultado a avaliar", retorno:"Retorno", consentimento:"Consentimento", pagamento:"Pagamento", outro:"Outro" };
 function ets_nome(etapas,t){ let nm=null; etapas.forEach(e=>{ const c=t.cel[e.id]; if(c&&c.st==="feito"&&c.data===t.ultData) nm=e.nome; }); return nm; }
 // contatos já feitos sobre um aviso (tentativas), do mais recente ao mais antigo
 function contatosDe(a, tratados){ return (tratados||[]).filter(x=>x.paciente_id===a.p.id && x.chave===a.chave).sort((x,y)=>String(y.criado_em||"").localeCompare(String(x.criado_em||""))); }
-window.JORNADA={ TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
+/* ===== PLANO DA SEMANA =====
+   O que a coordenação tem para fazer em cada dia de [ini, ini+n): horários da Agenda das pacientes,
+   prazos das etapas, pós-consulta e pendências, e os contatos combinados (ligar de novo / retomar).
+   O que já venceu antes de hoje vai para o dia "atrasados". */
+function semana(pacs, cx, tratados, ini, n){
+  const h=hojeStr(); n=n||7; const fim=addD(ini,n-1); const it=[];
+  const dia=(d)=> d<h ? (ini<=h ? "atrasado" : null) : (d>=ini && d<=fim ? d : null);
+  const byId={}; pacs.forEach(p=>byId[p.id]=p);
+  pacs.forEach(p=>{
+    if(p.etapa==="gestante") return; const t=calcTrilha(p,cx);
+    (cx.ags||[]).filter(a=>mesmaPac(a,p) && a.data>=ini && a.data<=fim && a.data>=h && !["cancelado","faltou","realizado"].includes(a.status)).forEach(a=>
+      it.push({dia:a.data,ord:a.hora||"",ic:"📅",cls:"agenda",p,titulo:`${(a.hora||"").slice(0,5)} ${a.tipo||"Atendimento"}`.trim(),sub:`${a.profissional||""}${a.status==="confirmado"?" · confirmado":" · confirmar presença"}`}));
+    if(t.prox && t.prox.c.data && t.prox.c.st!=="agendado"){ const d=dia(t.prox.c.data), e=t.prox.e, c=t.prox.c;
+      if(d) it.push({dia:d,ord:"~",ic:c.st==="pendente"?"⏳":"＋",cls:d==="atrasado"?"bad":"prazo",p,titulo:c.st==="pendente"?`Prazo: ${e.nome} (aguardando)`:`Prazo para agendar: ${e.nome}`,sub:c.origem||""}); }
+    if(t.semConduta) it.push({dia:ini<=h?"atrasado":null,ord:"",ic:"⚠️",cls:"bad",p,titulo:"Sem conduta definida",sub:t.prox?`próximo: ${t.prox.e.nome} — sem data`:"trilha completa — alta ou nova conduta"});
+    (cx.acompTodos||cx.acomp||[]).filter(x=>x.situacao!=="concluido" && mesmaPac(x,p) && x.prazo).forEach(x=>{ const d=dia(x.prazo); if(!d) return;
+      const passos=(Array.isArray(x.proximos_passos)?x.proximos_passos:[]).map(k=>k==="outro"?(x.proximo_passo_outro||"Outro"):(PASSO_H[k]||k));
+      it.push({dia:d,ord:"~",ic:"📋",cls:d==="atrasado"?"bad":"prazo",p,titulo:`Pós-consulta: ${passos.join(" + ")||"próximo passo"}`,sub:x.responsavel?"responsável "+x.responsavel:""}); });
+    (cx.pends||[]).filter(x=>x.paciente_id===p.id && x.status==="aberta" && x.vencimento && !String(x.descricao||"").startsWith("Pós-consulta: ")).forEach(x=>{ const d=dia(x.vencimento); if(!d) return;
+      it.push({dia:d,ord:"~",ic:"🧪",cls:d==="atrasado"?"bad":"prazo",p,titulo:`Pendência: ${PEND_NOME[x.tipo]||x.tipo}${x.descricao?" · "+x.descricao:""}`,sub:""}); });
+  });
+  // contatos combinados: o registro mais recente de cada aviso com data para voltar
+  const ult={}; (tratados||[]).forEach(x=>{ const k=x.paciente_id+"|"+x.chave; if(!ult[k] || String(x.criado_em||"")>String(ult[k].criado_em||"")) ult[k]=x; });
+  Object.values(ult).forEach(x=>{ if(!x.ate || !byId[x.paciente_id]) return; const d=x.ate<=h ? (ini<=h?h:null) : (x.ate<=fim && x.ate>=ini ? x.ate : null); if(!d) return;
+    const tx={nao_atendeu:"Ligar de novo (não atendeu)",retorna:"Retomar contato (ficou de dar retorno)",adiado:"Rever aviso",agendou:"Conferir se o horário entrou na Agenda"}[x.acao]||"Retomar";
+    it.push({dia:d,ord:"0",ic:"📞",cls:"contato",p:byId[x.paciente_id],titulo:tx,sub:x.obs||""}); });
+  const dias=[]; if(ini<=h) dias.push("atrasado"); for(let i=0;i<n;i++) dias.push(addD(ini,i));
+  return dias.map(d=>({dia:d, itens:it.filter(x=>x.dia===d).sort((a,b)=>String(a.ord).localeCompare(String(b.ord))||a.p.nome.localeCompare(b.p.nome))}));
+}
+window.JORNADA={ semana,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
 })();

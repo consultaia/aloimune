@@ -30,7 +30,7 @@
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-pt.js"></script>
-<script src="jornada-core.js?v=2"></script>
+<script src="jornada-core.js?v=3"></script>
 
 <style>
   :root{
@@ -133,9 +133,16 @@
   .av-ic.bad{background:var(--bad-bg)} .av-ic.warn{background:var(--warn-bg)}
   .av-t{font-weight:700;font-size:14px} .av-p{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.45} .av-c{font-size:12px;color:#3B4A55;margin-top:4px}
   .av-ac{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none}
+  .av-pac.prox{border-left-color:var(--blue)} .av-ic.prox{background:var(--blue-bg)}
+  .sem-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+  .sem-dia{padding:10px 12px} .sem-dia.hoje{border-color:var(--primary);box-shadow:0 0 0 2px #D5EEED} .sem-dia.atr{border-color:#F0A99F;background:#FFF8F7;grid-column:1/-1}
+  .sem-h{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:6px}
+  .sem-it{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);font-size:13px} .sem-h + .sem-it{border-top:none}
+  .sem-it .ic{flex:none;width:22px;text-align:center} .sem-it .nm{cursor:pointer} .sem-it .nm:hover{text-decoration:underline} .sem-it .sb{font-size:11.5px;color:var(--muted);margin-top:1px}
+  .sem-it.bad .nm{color:var(--bad)}
   @media (max-width:640px){ .av-it{flex-wrap:wrap} .av-ac{width:100%;justify-content:flex-start;padding-left:42px} }
   /* panorama da jornada (trilha) */
-  .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:12px}
   .kpi{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
   .kpi b{display:block;font-family:"Space Grotesk";font-size:26px;line-height:1.1} .kpi span{font-size:12.5px;color:var(--muted);font-weight:600}
   .kpi.on{border-color:var(--primary);box-shadow:0 0 0 3px #D5EEED} .kpi.bad b{color:var(--bad)} .kpi.warn b{color:#C2410C} .kpi.blue b{color:var(--blue)} .kpi.ok b{color:var(--ok)}
@@ -206,7 +213,7 @@ const normTel=(t)=>{ let d=(t||"").replace(/\D/g,""); if(!d) return ""; if(d.len
 const STATUS_MSG={pendente:"programada",enviada:"enviada",erro:"erro",cancelada:"cancelada"};
 
 // regras da trilha e dos avisos: jornada-core.js
-const { TRILHA_PADRAO, norm, etapaDe, mesmaPac, calcTrilha, avisos: calcAvisos, contatosDe } = window.JORNADA;
+const { TRILHA_PADRAO, norm, etapaDe, mesmaPac, calcTrilha, avisos: calcAvisos, contatosDe, semana: calcSemana } = window.JORNADA;
 const TR_ST={feito:"Feito",agendado:"Agendado",pendente:"Aguardando",atrasado:"Atrasado",a_agendar:"A agendar",nao_se_aplica:"Não se aplica"};
 const TR_IC={feito:"✓",agendado:"📅",pendente:"⏳",atrasado:"!",a_agendar:"＋",nao_se_aplica:"—"};
 const stVis=(c)=> !c ? "vazio" : c.atrasado ? "atrasado" : c.st;
@@ -219,7 +226,7 @@ function App(){
   const [etapas,setEtapas]=useState(TRILHA_PADRAO); const [trilha,setTrilha]=useState([]); const [real,setReal]=useState([]); const [acomp,setAcomp]=useState([]);
   // avisos: contatos/decisões da coordenação sobre cada aviso
   const [tratados,setTratados]=useState([]); const [semAvisos,setSemAvisos]=useState(false);
-  const [contatoAviso,setContatoAviso]=useState(null); const [acompTodos,setAcompTodos]=useState([]);
+  const [contatoAviso,setContatoAviso]=useState(null); const [condutaAviso,setCondutaAviso]=useState(null); const [acompTodos,setAcompTodos]=useState([]);
   const [semTrilha,setSemTrilha]=useState(false); const [celSel,setCelSel]=useState(null); const [editEtapas,setEditEtapas]=useState(false);
   const [busca,setBusca]=useState(""); const [fProf,setFProf]=useState("");
   const [selRaw,setSelRaw]=useState(null); const [novo,setNovo]=useState(false); const [over,setOver]=useState(null);
@@ -284,10 +291,13 @@ function App(){
       setAcomp([{id:"k1",paciente_id:"f",proximos_passos:["exames_pre"],prazo:D(-3),situacao:"pendente",responsavel:"Joana (recepção)"}]);
       setTrilha([{paciente_id:"d",etapa_id:"d4",status:"nao_se_aplica",data:null,obs:"Médica dispensou"}]);
       setPacs(l=>[...l,{id:"h",nome:"Helena Prado",telefone:"71 98888-1111",medico_responsavel_id:"p2",compartilhada:true,etapa:"investigacao"},
-                       {id:"i",nome:"Isabela Moura",telefone:"71 97777-2222",medico_responsavel_id:"p1",compartilhada:true,etapa:"tratamento"}]);
+                       {id:"i",nome:"Isabela Moura",telefone:"71 97777-2222",medico_responsavel_id:"p1",compartilhada:true,etapa:"tratamento"},
+                       {id:"j",nome:"Juliana Reis",telefone:"71 96666-3333",medico_responsavel_id:"p2",compartilhada:true,etapa:"primeira_consulta",consentimento_em:"2026-11-01T10:00:00Z",criado_em:D(-12)+"T10:00:00Z"},
+                       {id:"l",nome:"Luana Teixeira",telefone:"71 95555-4444",medico_responsavel_id:"p1",compartilhada:true,etapa:"tratamento",consentimento_em:"2026-10-01T10:00:00Z"}]);
       setAgs(l=>[...l,{id:"g10",paciente_id:"h",data:D(-30),hora:"09:00",tipo:"Consulta",status:"realizado"},{id:"g11",paciente_id:"h",data:D(-6),hora:"10:00",tipo:"Retorno",status:"faltou",profissional:"Dr. André Costa"},
                       {id:"g12",paciente_id:"i",data:D(-140),hora:"09:00",tipo:"Consulta",status:"realizado"}]);
-      setReal(l=>[...l,{id:"r13",paciente_id:"i",data:D(-120),procedimento:"Exames pré-tratamento"},{id:"r14",paciente_id:"i",data:D(-100),procedimento:"Retorno"},{id:"r15",paciente_id:"i",data:D(-80),procedimento:"Crossmatch"}]);
+      setReal(l=>[...l,{id:"r13",paciente_id:"i",data:D(-120),procedimento:"Exames pré-tratamento"},{id:"r14",paciente_id:"i",data:D(-100),procedimento:"Retorno"},{id:"r15",paciente_id:"i",data:D(-80),procedimento:"Crossmatch"},
+                       {id:"r16",paciente_id:"l",data:D(-60),procedimento:"Consulta"},{id:"r17",paciente_id:"l",data:D(-40),procedimento:"Exames pré-tratamento"},{id:"r18",paciente_id:"l",data:D(-20),procedimento:"Retorno"},{id:"r19",paciente_id:"l",data:D(-3),procedimento:"Crossmatch"}]);
       setTratados([]);
       setAcompTodos([{id:"k1",paciente_id:"f",proximos_passos:["exames_pre"],prazo:D(-3),situacao:"pendente",responsavel:"Joana (recepção)",data_consulta:D(-20)},
                      {id:"k2",paciente_id:"i",proximos_passos:["outro"],proximo_passo_outro:"Enviar relatório ao obstetra",prazo:D(-10),situacao:"pendente",responsavel:"Carlos",data_consulta:D(-140)}]);
@@ -432,7 +442,7 @@ function App(){
           onPac={setSel} onCel={(p,e)=>setCelSel({p,e})} onEtapas={()=>setEditEtapas(true)} />
       ) : aba==="avisos" ? (
         <Avisos lista={avisosVis} todos={calcAvisos(visiveis,cxTrilha,[])} tratados={tratados} profNome={profNome} podeEditar={podeEditar} semAvisos={semAvisos}
-          onPac={setSel} onContato={setContatoAviso} onDesfazer={desfazerTratado} onConcluirPend={concluirPend} />
+          onPac={setSel} onContato={setContatoAviso} onConduta={setCondutaAviso} onDesfazer={desfazerTratado} onConcluirPend={concluirPend} pacs={visiveis} cx={cxTrilha} />
       ) : aba==="quadro" ? (
         <div className="board">
           {ETAPAS.map(([k,nome])=>{
@@ -500,6 +510,9 @@ function App(){
         trilhaEtapas={etapas} trilhaInfo={calcTrilha(selAtual,cxTrilha)} onTrilhaCel={(e)=>setCelSel({p:selAtual,e})} onRealizados={(l,rm)=>setReal(x=>[...x.filter(y=>y.id!==rm),...l])} />}
       {celSel && <TrilhaModal p={celSel.p} e={celSel.e} c={calcTrilha(celSel.p,cxTrilha).cel[celSel.e.id]} podeEditar={podeEditar}
         onClose={()=>setCelSel(null)} onSave={(f)=>salvarCelula(celSel.p,celSel.e,f)} onLimpar={()=>limparCelula(celSel.p,celSel.e)} onAbrir={()=>{ const p=celSel.p; setCelSel(null); setSel(p); }} />}
+      {condutaAviso && <CondutaModal a={condutaAviso} etapas={etapas} onClose={()=>setCondutaAviso(null)}
+        onSave={(e,f)=>salvarCelula(condutaAviso.p,e,f)}
+        onAlta={async(obs)=>{ const a=condutaAviso; await moverEtapa(a.p,"gestante"); await tratarAviso(a,"alta",null,obs); return null; }} />}
       {contatoAviso && <ContatoModal a={contatoAviso} tratados={tratados} onClose={()=>setContatoAviso(null)} podeEtapa={!!contatoAviso.etapa}
         onSave={async(f)=>{ const a=contatoAviso;
           if(f.agendadoEm && a.etapa){ const e=await salvarCelula(a.p,a.etapa,{status:"agendado",data:f.agendadoEm,obs:f.obs}); if(e) return e; }
@@ -655,19 +668,19 @@ function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeE
    A plataforma lê a jornada de todas as pacientes (jornada-core.js) e lista o que precisa de ação,
    explicando o porquê. A coordenadora registra cada contato (não atendeu, agendou, vai pensar…):
    o aviso sai da lista e só volta na data combinada ou se a situação mudar. */
-const AV_IC={atrasado:"⏰",faltou:"🚫",pos_vencido:"📋",pendencia:"🧪",sem_baixa:"❓",agendar:"📅",sem_pos:"📝",parada:"💤",inicio:"🆕",cadastro:"🪪"};
-const AV_GRUPO=[["","Tudo"],["bad","Urgente"],["warn","Esta semana"],["info","Detalhes"]];
-const ACAO_TXT={agendou:"agendou",nao_atendeu:"não atendeu",retorna:"vai retornar",resolvido:"resolvido",nao_segue:"não vai seguir agora",adiado:"adiado"};
-function Avisos({ lista, todos, tratados, profNome, podeEditar, semAvisos, onPac, onContato, onDesfazer, onConcluirPend }){
-  const [g,setG]=useState(""); const h=hojeStr();
+const AV_IC={sem_conduta:"🎯",planejar:"🗓️",aguardando:"⏳",pend_vence:"📌",atrasado:"⏰",faltou:"🚫",pos_vencido:"📋",pendencia:"🧪",sem_baixa:"❓",agendar:"📅",sem_pos:"📝",parada:"💤",inicio:"🆕",cadastro:"🪪"};
+const AV_GRUPO=[["","Tudo"],["bad","Urgente"],["warn","Esta semana"],["prox","Próximas semanas"],["info","Detalhes"]];
+const ACAO_TXT={alta:"alta / encerrou",agendou:"agendou",nao_atendeu:"não atendeu",retorna:"vai retornar",resolvido:"resolvido",nao_segue:"não vai seguir agora",adiado:"adiado"};
+function Avisos({ lista, todos, tratados, profNome, podeEditar, semAvisos, onPac, onContato, onConduta, onDesfazer, onConcluirPend, pacs, cx }){
+  const [g,setG]=useState(""); const h=hojeStr(); const [modo,setModo]=useState("avisos");
   const cont=(sev)=>lista.filter(a=>!sev||a.sev===sev).length;
   const vis=lista.filter(a=>!g||a.sev===g);
   // agrupa por paciente, mantendo a ordem de gravidade
   const grupos=[]; const idx={};
   vis.forEach(a=>{ if(idx[a.p.id]===undefined){ idx[a.p.id]=grupos.length; grupos.push({p:a.p,t:a.t,av:[]}); } grupos[idx[a.p.id]].av.push(a); });
   const porTipo=(tp)=>lista.filter(a=>a.tipo===tp).length;
-  const frases=[[porTipo("atrasado"),"etapa(s) atrasada(s)"],[porTipo("faltou"),"falta(s) sem remarcar"],[porTipo("sem_baixa"),"horário(s) sem baixa na Agenda"],
-    [porTipo("pos_vencido")+porTipo("pendencia"),"pendência(s) vencida(s)"],[porTipo("agendar"),"para agendar nos próximos 7 dias"],[porTipo("sem_pos"),"consulta(s) sem pós-consulta"],
+  const frases=[[porTipo("sem_conduta"),"paciente(s) sem conduta definida"],[porTipo("atrasado"),"etapa(s) atrasada(s)"],[porTipo("faltou"),"falta(s) sem remarcar"],[porTipo("sem_baixa"),"horário(s) sem baixa na Agenda"],
+    [porTipo("pos_vencido")+porTipo("pendencia"),"pendência(s) vencida(s)"],[porTipo("agendar")+porTipo("aguardando")+porTipo("pend_vence"),"vencendo nos próximos 7 dias"],[porTipo("planejar"),"que já dá para agendar"],[porTipo("sem_pos"),"consulta(s) sem pós-consulta"],
     [porTipo("parada"),"paciente(s) parada(s) há 60+ dias"]].filter(([n])=>n>0);
   const hojeTrat=tratados.filter(x=>String(x.criado_em||"").slice(0,10)===h).length;
   const recentes=tratados.filter(x=>String(x.criado_em||"").slice(0,10)>=addD(h,-7)).slice(0,40);
@@ -679,6 +692,10 @@ function Avisos({ lista, todos, tratados, profNome, podeEditar, semAvisos, onPac
       <div style={{fontSize:15,marginTop:6,lineHeight:1.55}}>{frases.length ? <>{frases.map(([n,t],i)=><span key={i}>{i>0?(i===frases.length-1?" e ":", "):""}<b>{n}</b> {t}</span>)}.</> : <b style={{color:"var(--ok)"}}>Nenhuma paciente precisando de ação agora. 🎉</b>}</div>
       {hojeTrat>0 && <div style={{fontSize:13,color:"var(--ok)",marginTop:4,fontWeight:600}}>✓ {hojeTrat} contato(s)/decisão(ões) registrados hoje.</div>}
     </div>
+    <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:12}}>
+      <div className="tabs" style={{margin:0}}><button className={modo==="avisos"?"on":""} onClick={()=>setModo("avisos")}>Avisos</button><button className={modo==="semana"?"on":""} onClick={()=>setModo("semana")}>Plano da semana</button></div>
+    </div>
+    {modo==="semana" ? <PlanoSemana pacs={pacs} cx={cx} tratados={tratados} onPac={onPac} avisos={lista} onContato={onContato} onConduta={onConduta} podeEditar={podeEditar} /> : <>
     <div className="chips" style={{margin:"0 0 12px"}}>{AV_GRUPO.map(([k,n])=><button key={k} className={"chip"+(g===k?" blue":k==="bad"&&cont("bad")?" bad":"")} style={{border:"none",cursor:"pointer",font:"inherit",fontSize:12.5,fontWeight:600,padding:"5px 12px"}} onClick={()=>setG(k)}>{n} · {cont(k)}</button>)}</div>
     {grupos.length===0 ? <div className="card"><div className="empty">Nada aqui. 🎉</div></div> : grupos.map(({p,t,av})=>(
       <div key={p.id} className={"card av-pac "+av[0].sev}>
@@ -697,7 +714,8 @@ function Avisos({ lista, todos, tratados, profNome, podeEditar, semAvisos, onPac
             </div>
             {podeEditar && <div className="av-ac">
               {a.tipo==="pendencia" && <button className="btn btn-ghost btn-sm" onClick={()=>onConcluirPend(a.pend)}>Concluir pendência</button>}
-              <button className="btn btn-primary btn-sm" onClick={()=>onContato(a)}>{a.acao==="contato"?"📞 Registrar contato":"✓ Resolver"}</button>
+              {a.acao==="conduta" ? <button className="btn btn-primary btn-sm" onClick={()=>onConduta(a)}>🎯 Definir conduta</button>
+                : <button className="btn btn-primary btn-sm" onClick={()=>onContato(a)}>{a.acao==="contato"?"📞 Registrar contato":"✓ Resolver"}</button>}
             </div>}
           </div>); })}
       </div>))}
@@ -709,7 +727,76 @@ function Avisos({ lista, todos, tratados, profNome, podeEditar, semAvisos, onPac
             <td style={{whiteSpace:"nowrap"}}>{x.ate?fmtD(x.ate).slice(0,5):"se mudar"}</td>
             {podeEditar&&<td style={{textAlign:"right"}}><button className="btn btn-ghost btn-sm" onClick={()=>onDesfazer(x)}>Desfazer</button></td>}</tr>); })}</tbody></table></div>
     </div>}
+    </>}
   </>;
+}
+
+/* plano da semana: dia a dia, o que a coordenação tem para fazer */
+const DIAS_SEM=["dom","seg","ter","qua","qui","sex","sáb"];
+function PlanoSemana({ pacs, cx, tratados, onPac, avisos, onContato, onConduta, podeEditar }){
+  const h=hojeStr(); const [off,setOff]=useState(0);
+  const ini=addD(h,off*7); const dias=calcSemana(pacs,cx,tratados,ini,7);
+  const total=dias.reduce((s,d)=>s+d.itens.length,0);
+  const nomeDia=(d)=>{ if(d==="atrasado") return "Atrasado / sem conduta — resolver primeiro"; const w=DIAS_SEM[new Date(d+"T12:00:00").getDay()]; return (d===h?"Hoje · ":d===addD(h,1)?"Amanhã · ":"")+w+" "+fmtD(d).slice(0,5); };
+  const avDe=(p)=>avisos.find(a=>a.p.id===p.id && a.tipo==="sem_conduta") || avisos.find(a=>a.p.id===p.id && a.acao==="contato");
+  return <>
+    <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:10,flexWrap:"wrap"}}>
+      <button className="btn btn-ghost btn-sm" onClick={()=>setOff(o=>o-1)} disabled={off<=0}>◀</button>
+      <b style={{fontSize:14}}>{off===0?"Próximos 7 dias":`${fmtD(ini).slice(0,5)} a ${fmtD(addD(ini,6)).slice(0,5)}`}</b>
+      <button className="btn btn-ghost btn-sm" onClick={()=>setOff(o=>o+1)}>▶</button>
+      <span style={{fontSize:13,color:"var(--muted)"}}>{total} tarefa(s)</span>
+    </div>
+    <div className="sem-grid">{dias.map(d=>(
+      <div key={d.dia} className={"card sem-dia"+(d.dia==="atrasado"?" atr":d.dia===h?" hoje":"")} style={d.dia==="atrasado"&&!d.itens.length?{display:"none"}:null}>
+        <div className="sem-h"><span>{nomeDia(d.dia)}</span><span className={"badge"+(d.dia==="atrasado"&&d.itens.length?" bad":"")}>{d.itens.length}</span></div>
+        {d.itens.length===0 ? <div style={{fontSize:12.5,color:"var(--muted)",padding:"4px 0"}}>Nada marcado.</div> :
+          d.itens.map((x,i)=>{ const av=avDe(x.p); return (
+          <div key={i} className={"sem-it "+x.cls}>
+            <span className="ic">{x.ic}</span>
+            <div style={{flex:1,minWidth:0}}><div><b className="nm" onClick={()=>onPac(x.p)}>{x.p.nome}</b> · {x.titulo}</div>{x.sub && <div className="sb">{x.sub}</div>}</div>
+            {podeEditar && x.cls!=="agenda" && av && <button className="btn btn-ghost btn-sm" style={{padding:"3px 8px",fontSize:11.5}} onClick={()=>av.tipo==="sem_conduta"?onConduta(av):onContato(av)}>{av.tipo==="sem_conduta"?"Definir":"Registrar"}</button>}
+          </div>); })}
+      </div>))}</div>
+  </>;
+}
+
+/* definir a conduta de uma paciente: próximo passo com data (agendado ou prazo) — ou alta */
+function CondutaModal({ a, etapas, onClose, onSave, onAlta }){
+  const h=hojeStr(); const p=a.p, t=a.t;
+  const sug = a.etapa ? a.etapa.id : (etapas.find(e=>!t.cel[e.id]) || etapas[0] || {}).id;
+  const [et,setEt]=useState(sug||""); const [st,setSt]=useState("agendado"); const [data,setData]=useState(""); const [obs,setObs]=useState("");
+  const [err,setErr]=useState(""); const [salv,setSalv]=useState(false);
+  const e=etapas.find(x=>x.id===et);
+  async function salvar(){
+    setErr("");
+    if(st==="alta"){ if(!obs.trim()) return setErr("Escreva o motivo da alta / encerramento."); setSalv(true); const r=await onAlta(obs); setSalv(false); return r?setErr(r):onClose(); }
+    if(!e) return setErr("Escolha a etapa."); if(!data) return setErr(st==="agendado"?"Informe a data marcada.":"Informe o prazo — sem data a paciente continua sem conduta.");
+    if(data<h) return setErr("A data precisa ser hoje ou no futuro.");
+    setSalv(true); const r=await onSave(e,{status:st==="agendado"?"agendado":"pendente",data,obs}); setSalv(false); if(r) setErr(r); else onClose();
+  }
+  const prazos=[7,15,30,60];
+  return (
+    <div className="rp-ov" onClick={onClose}><div className="rp" style={{width:"min(560px,100%)"}} onClick={ev=>ev.stopPropagation()}>
+      <div className="rp-h"><div style={{flex:1}}><h2>Definir conduta</h2><div className="s">{p.nome} · toda paciente ativa precisa de um próximo passo com data</div></div>
+        <button className="btn btn-ghost btn-sm" onClick={onClose}>Fechar</button></div>
+      <div className="rp-b">
+        <div className="rp-sec"><div className="rp-t"><span className="n">1</span>Qual é o próximo passo?</div>
+          <div className="tm-st">{[["agendado","📅 Já está agendado","tem data marcada"],["pendente","⏳ Aguardar até","exame, resultado, decisão… com prazo"],["alta","🏁 Alta / encerrar","gestante, concluiu ou não segue"]].map(([k,n,d])=>
+            <button key={k} type="button" className={"rp-o"+(st===k?" on":"")} onClick={()=>setSt(k)} style={{flexDirection:"column",alignItems:"flex-start",gap:1,textAlign:"left"}}><span>{n}</span><span style={{fontSize:11.5,fontWeight:500,opacity:.8}}>{d}</span></button>)}</div></div>
+        {st!=="alta" && <div className="rp-sec"><div className="rp-t"><span className="n">2</span>Etapa</div>
+          <select value={et} onChange={ev=>setEt(ev.target.value)} style={{width:"100%"}}>{etapas.map(x=><option key={x.id} value={x.id}>{x.nome}{t.cel[x.id]&&t.cel[x.id].st==="feito"?" (já feita)":""}</option>)}</select></div>}
+        {st!=="alta" && <div className="rp-sec"><div className="rp-t"><span className="n">3</span>{st==="agendado"?"Data marcada":"Prazo"}</div>
+          <div className="rp-row">{st==="pendente" && prazos.map(n=><button key={n} type="button" className={"rp-o"+(data===addD(h,n)?" on":"")} onClick={()=>setData(addD(h,n))}>{n} dias</button>)}
+            <input type="date" value={data} min={h} onChange={ev=>setData(ev.target.value)} /></div>
+          {st==="agendado" && <div style={{fontSize:12,color:"var(--muted)",marginTop:6}}>Lance também o horário na Agenda.</div>}</div>}
+        <div className="rp-sec"><div className="rp-t"><span className="n">{st==="alta"?2:4}</span>{st==="alta"?"Motivo":"Observação"} {st!=="alta" && <span className="opc">opcional</span>}</div>
+          <input value={obs} onChange={ev=>setObs(ev.target.value)} style={{width:"100%"}} placeholder={st==="alta"?"ex.: gestante 12 semanas, encaminhada ao obstetra":st==="pendente"?"ex.: aguardando resultado do painel":"ex.: confirmado por telefone"} /></div>
+        {err && <div className="rp-err">{err}</div>}
+      </div>
+      <div className="rp-f"><div className="resumo">{st==="alta"?"Ela sai da lista ativa (etapa Gestante / alta).":e&&data?`${e.nome} · ${st==="agendado"?"agendado":"prazo"} ${fmtD(data)}`:""}</div>
+        <button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={salvar} disabled={salv}>{salv?"Salvando…":"Salvar conduta"}</button></div>
+    </div></div>
+  );
 }
 
 /* registrar o contato / a decisão sobre um aviso */
@@ -773,10 +860,10 @@ function Panorama({ pacs, cx, profNome, podeEditar, papel, semTrilha, onPac, onC
   const ativas=linhas.filter(l=>!enc.includes(l));
   const grupos={ "":ativas, atrasado:ativas.filter(l=>l.t.st==="atrasado"),
     semana:ativas.filter(l=>l.t.st!=="atrasado" && l.t.due && l.t.due>=h && l.t.due<=em7),
-    a_agendar:ativas.filter(l=>l.t.st==="a_agendar"), fim:enc };
+    a_agendar:ativas.filter(l=>l.t.st==="a_agendar"), conduta:ativas.filter(l=>l.t.semConduta), fim:enc };
   const RANK={atrasado:0,a_agendar:1,pendente:2,agendado:3,fim:4};
   const lista=[...grupos[f]].sort((a,b)=> (RANK[a.t.st]-RANK[b.t.st]) || String(a.t.due||"9999").localeCompare(String(b.t.due||"9999")) || a.p.nome.localeCompare(b.p.nome));
-  const KPIS=[["","em acompanhamento",""],["atrasado","atrasadas","bad"],["semana","próximo passo em 7 dias","blue"],["a_agendar","sem próximo passo agendado","warn"],["fim","gestantes / trilha concluída","ok"]];
+  const KPIS=[["","em acompanhamento",""],["atrasado","atrasadas","bad"],["semana","próximo passo em 7 dias","blue"],["conduta","sem conduta definida","bad"],["a_agendar","sem próximo passo agendado","warn"],["fim","gestantes / trilha concluída","ok"]];
   return <>
     {semTrilha && podeEditar && <div className="note" style={{background:"var(--warn-bg)",borderColor:"#F0DDB0",color:"var(--warn)"}}>Mostrando as etapas padrão. Para a equipe poder marcar as etapas e a gestora editar o percurso, rode o arquivo <b>trilha-schema.sql</b> (ou instalar-atualizacoes.sql) no Supabase, projeto da Aloimune.</div>}
     <div className="kpis">{KPIS.map(([k,n,cls])=><button key={k} className={"kpi "+cls+(f===k?" on":"")} onClick={()=>setF(f===k&&k?"":k)}><b>{grupos[k].length}</b><span>{n}</span></button>)}</div>
