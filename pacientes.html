@@ -123,6 +123,48 @@
   .sw{display:inline-flex;align-items:center;gap:8px;font-size:13px}
   .msg{font-size:13px;margin-top:8px} .msg.bad{color:var(--bad)} .msg.ok{color:var(--ok)}
   @media (max-width:900px){ .board{grid-template-columns:repeat(6,240px)} .grid{grid-template-columns:1fr} }
+  /* panorama da jornada (trilha) */
+  .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .kpi{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+  .kpi b{display:block;font-family:"Space Grotesk";font-size:26px;line-height:1.1} .kpi span{font-size:12.5px;color:var(--muted);font-weight:600}
+  .kpi.on{border-color:var(--primary);box-shadow:0 0 0 3px #D5EEED} .kpi.bad b{color:var(--bad)} .kpi.warn b{color:#C2410C} .kpi.blue b{color:var(--blue)} .kpi.ok b{color:var(--ok)}
+  .pano-wrap{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;max-height:calc(100vh - 290px);min-height:260px}
+  .pano{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;border:none;border-radius:0}
+  .pano th{position:sticky;top:0;z-index:3;background:#FBFCFC;font-size:10.5px;letter-spacing:.03em;padding:9px 6px;text-align:center;vertical-align:bottom;width:86px;min-width:86px;max-width:86px;white-space:normal;line-height:1.25}
+  .pano th.pn,.pano td.pn{position:sticky;left:0;z-index:2;background:var(--card);text-align:left;width:250px;min-width:250px;max-width:250px;border-right:1px solid var(--line)}
+  .pano th.pn{z-index:4;background:#FBFCFC}
+  .pano td{padding:6px 5px;border-bottom:1px solid var(--line);font-size:12.5px;text-align:center}
+  .pano tr:hover td{background:#FAFCFC} .pano tr:hover td.pn{background:#F4F9F9}
+  .pn .nm{font-weight:700;font-size:13.5px;cursor:pointer;color:var(--ink)} .pn .nm:hover{text-decoration:underline}
+  .pn .md{font-size:11.5px;color:var(--muted);margin-top:1px}
+  .pn .nx{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;margin-top:5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cel{font:inherit;width:100%;min-height:38px;border-radius:9px;border:1.5px solid transparent;background:#F3F5F6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11.5px;font-weight:700;color:#8A979F;cursor:pointer;padding:3px 2px;line-height:1.15}
+  .cel:disabled{cursor:default}
+  .cel .i{font-size:13px} .cel .d{font-size:10.5px;font-weight:600;opacity:.9}
+  .cel.vazio:hover:not(:disabled){border-color:#BFD3D8;color:var(--primary)}
+  .cel.feito{background:#DDF1E6;color:#1F6B47} .cel.agendado{background:#E1ECFA;color:#245A99}
+  .cel.pendente{background:#FCF0CF;color:#8A5300} .cel.atrasado{background:#FBDDD8;color:#A8281C;border-color:#F0A99F}
+  .cel.a_agendar{background:#FFF7ED;color:#C2410C;border:1.5px dashed #FDBA74} .cel.nao_se_aplica{background:repeating-linear-gradient(135deg,#F3F5F6 0 6px,#ECEFF1 6px 12px);color:#9AA6AD;font-weight:600}
+  .cel.prox{box-shadow:0 0 0 2px #fff,0 0 0 4px #0E7C7B33}
+  .nx.feito{background:var(--ok-bg);color:var(--ok)} .nx.agendado{background:var(--blue-bg);color:var(--blue)} .nx.pendente{background:var(--warn-bg);color:var(--warn)}
+  .nx.atrasado{background:var(--bad-bg);color:var(--bad)} .nx.a_agendar{background:#FFF7ED;color:#C2410C} .nx.fim{background:#EEF1F3;color:#3B4A55}
+  .legenda{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 2px 0;align-items:center}
+  .legenda .cel{width:auto;min-height:0;padding:2px 8px;display:inline-flex;flex-direction:row;cursor:default}
+  .stp{display:flex;overflow-x:auto;padding:4px 2px 6px;gap:0}
+  .stp-i{flex:1 0 92px;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative;cursor:pointer;background:none;border:none;font:inherit;padding:0 2px}
+  .stp-i::before{content:"";position:absolute;top:15px;left:-50%;width:100%;height:3px;background:#E3E8EB;z-index:0}
+  .stp-i:first-child::before{display:none} .stp-i.ok::before{background:#8FD0AE}
+  .stp-i .c{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;position:relative;z-index:1;border:2px solid #fff;box-shadow:0 0 0 1.5px #D5DDE1;background:#F3F5F6;color:#8A979F}
+  .stp-i .l{font-size:11px;font-weight:600;margin-top:5px;line-height:1.2;color:var(--ink)} .stp-i .w{font-size:10.5px;color:var(--muted);margin-top:1px}
+  .stp-i.feito .c{background:#2E7D5B;color:#fff;box-shadow:0 0 0 1.5px #2E7D5B} .stp-i.agendado .c{background:var(--blue);color:#fff;box-shadow:0 0 0 1.5px var(--blue)}
+  .stp-i.pendente .c{background:#F5B83D;color:#fff;box-shadow:0 0 0 1.5px #F5B83D} .stp-i.atrasado .c{background:var(--bad);color:#fff;box-shadow:0 0 0 1.5px var(--bad)}
+  .stp-i.a_agendar .c{background:#fff;color:#C2410C;box-shadow:0 0 0 1.5px #FDBA74;border-style:dashed} .stp-i.nao_se_aplica .c{opacity:.5} .stp-i.nao_se_aplica .l{color:var(--muted);text-decoration:line-through}
+  .tm-st{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tm-st .rp-o{justify-content:flex-start}
+  .et-row{display:grid;grid-template-columns:54px minmax(0,1.3fr) 86px minmax(0,1.5fr) 34px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .et-row input{min-width:0;width:100%;padding:7px 9px;font-size:13px}
+  .et-mv{display:flex;gap:2px} .et-mv button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer;width:24px;height:26px;padding:0;color:var(--muted)}
+  @media (max-width:900px){ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} .pano th.pn,.pano td.pn{width:170px;min-width:170px;max-width:170px} .pano-wrap{max-height:none} .et-row{grid-template-columns:50px 1fr 70px 30px} .et-row .sin{display:none} }
 </style>
 </head>
 <body>
@@ -152,10 +194,69 @@ const addD=(iso,n)=>{ const [y,m,d]=iso.split("-").map(Number); return _dl(new D
 const normTel=(t)=>{ let d=(t||"").replace(/\D/g,""); if(!d) return ""; if(d.length<=11) d="55"+d; return d; };
 const STATUS_MSG={pendente:"programada",enviada:"enviada",erro:"erro",cancelada:"cancelada"};
 
+/* ===== TRILHA (panorama da jornada) =====
+   Etapas do percurso da clínica (editáveis pela gestora, tabela clinica_trilha_etapas).
+   A situação de cada paciente em cada etapa vem, nesta ordem de prioridade:
+   1) o que a equipe marcou à mão (clinica_trilha); 2) feito: procedimento registrado ou
+   agenda "realizado"; 3) agendado: horário futuro na Agenda; 4) aguardando: próximo passo
+   do pós-consulta. O próximo passo de cada paciente e o atraso saem daí. */
+const TRILHA_PADRAO=[
+  ["Primeira consulta",null,"primeira consulta,consulta inicial,1ª consulta,consulta"],["Exames pré-tratamento",15,"exames pré,exames pre,exames_pre,coleta de exames,coleta"],
+  ["Retorno com exames",30,"retorno"],["Crossmatch",15,"crossmatch"],["1ª etapa do tratamento",15,"1ª etapa,etapa1,primeira etapa"],
+  ["2ª etapa do tratamento",30,"2ª etapa,etapa2,segunda etapa"],["3ª etapa do tratamento",30,"3ª etapa,etapa3,terceira etapa"],
+  ["Reforço de Crossmatch",30,"reforço de crossmatch,reforco_crossmatch"],["Reforço de Intralipid",30,"intralipid,reforco_intralipid"],
+  ["Vacina",30,"vacina"],["USG / gestação",30,"usg,beta,gestação,gestacao"],
+].map(([nome,prazo_dias,sinonimos],i)=>({id:"d"+(i+1),nome,ordem:i+1,prazo_dias,sinonimos,ativo:true}));
+const TR_ST={feito:"Feito",agendado:"Agendado",pendente:"Aguardando",atrasado:"Atrasado",a_agendar:"A agendar",nao_se_aplica:"Não se aplica"};
+const TR_IC={feito:"✓",agendado:"📅",pendente:"⏳",atrasado:"!",a_agendar:"＋",nao_se_aplica:"—"};
+const norm=(s)=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const chavesEtapa=(e)=>[e.nome,...String(e.sinonimos||"").split(",")].map(norm).filter(Boolean);
+// a etapa da trilha que um texto (tipo da agenda, procedimento, passo do Forms) representa — a palavra-chave mais específica vence
+function etapaDe(txt, etapas){ const t=norm(txt); if(!t) return null; let best=null, bl=0;
+  for(const e of etapas) for(const k of chavesEtapa(e)) if((t===k || t.includes(k)) && k.length>bl){ best=e; bl=k.length; }
+  return best; }
+const mesmaPac=(x,p)=> x.paciente_id===p.id || (!x.paciente_id && x.paciente && norm(x.paciente)===norm(p.nome));
+function calcTrilha(p, cx){
+  const h=hojeStr(), ets=cx.etapas, cel={};
+  const feitos={}, agds={}, pend={}, man={}; let agGen=null; // horário futuro na Agenda com tipo genérico ("Procedimento"…)
+  (cx.real||[]).filter(x=>x.paciente_id===p.id).forEach(x=>{ const e=etapaDe(x.procedimento,ets); if(e && x.data<=h && (!feitos[e.id]||x.data>feitos[e.id].data)) feitos[e.id]={data:x.data,origem:"Procedimento registrado no histórico"}; });
+  (cx.ags||[]).filter(a=>mesmaPac(a,p)).forEach(a=>{ const e=etapaDe(a.tipo,ets);
+    if(!e){ if(a.status!=="cancelado" && a.status!=="faltou" && a.status!=="realizado" && a.data>=h && (!agGen||a.data<agGen.data)) agGen=a; return; }
+    if(a.status==="realizado"){ if(!feitos[e.id]||a.data>feitos[e.id].data) feitos[e.id]={data:a.data,origem:"Agenda: atendimento realizado"}; }
+    else if(a.status!=="cancelado" && a.status!=="faltou" && a.data>=h && (!agds[e.id]||a.data<agds[e.id].data)) agds[e.id]={data:a.data,hora:a.hora,origem:"Agenda: "+(a.hora?a.hora.slice(0,5)+" ":"")+(a.profissional||"")}; });
+  (cx.acomp||[]).filter(x=>x.situacao!=="concluido" && mesmaPac(x,p)).forEach(x=>{
+    (Array.isArray(x.proximos_passos)?x.proximos_passos:[]).forEach(k=>{ const e=etapaDe(k==="outro"?x.proximo_passo_outro:(PASSO_H[k]||k),ets);
+      if(e && !pend[e.id]) pend[e.id]={data:x.prazo||null,origem:"Pós-consulta"+(x.responsavel?" · responsável "+x.responsavel:"")}; }); });
+  (cx.trilha||[]).filter(r=>r.paciente_id===p.id).forEach(r=>{ man[r.etapa_id]=r; });
+  ets.forEach(e=>{ const m=man[e.id];
+    if(m) cel[e.id]={st:m.status,data:m.data,obs:m.obs,origem:"Marcado pela equipe",manual:true};
+    else if(feitos[e.id]) cel[e.id]={st:"feito",...feitos[e.id]};
+    else if(agds[e.id]) cel[e.id]={st:"agendado",...agds[e.id]};
+    else if(pend[e.id]) cel[e.id]={st:"pendente",...pend[e.id]};
+  });
+  // onde ela está: a última etapa feita (pela ordem) e a data do último passo feito
+  let ultIdx=-1, ultData=null;
+  ets.forEach((e,i)=>{ const c=cel[e.id]; if(c && c.st==="feito"){ ultIdx=i; if(c.data && (!ultData||c.data>ultData)) ultData=c.data; } });
+  // próximo passo: o que já está agendado/aguardando (o mais próximo); se nada, a etapa seguinte à última feita
+  let prox=null;
+  ets.forEach(e=>{ const c=cel[e.id]; if(c && (c.st==="agendado"||c.st==="pendente")){ if(!prox || (c.data||"9999")<(prox.c.data||"9999")) prox={e,c}; } });
+  if(!prox){ const e=ets.slice(ultIdx+1).find(e=>!cel[e.id]);
+    if(e && agGen){ cel[e.id]={st:"agendado",data:agGen.data,hora:agGen.hora,origem:`Agenda: ${agGen.tipo||"horário"} ${(agGen.hora||"").slice(0,5)} — confira se é esta etapa`}; prox={e,c:cel[e.id]}; }
+    else if(e){ const due = ultData && e.prazo_dias ? addD(ultData,Number(e.prazo_dias)) : null; cel[e.id]={st:"a_agendar",data:due,origem:due?`Previsto: ${e.prazo_dias} dias depois do último passo (${fmtD(ultData)})`:"Ninguém agendou esta etapa ainda"}; prox={e,c:cel[e.id]}; } }
+  if(prox){ prox.c.prox=true; if((prox.c.st==="pendente"||prox.c.st==="a_agendar") && prox.c.data && prox.c.data<h){ prox.c.atrasado=true; } }
+  const st = !prox ? "fim" : prox.c.atrasado ? "atrasado" : prox.c.st;
+  const nFeito=ets.filter(e=>cel[e.id] && cel[e.id].st==="feito").length;
+  return { cel, prox, st, ultData, nFeito, due: prox ? prox.c.data : null };
+}
+const stVis=(c)=> !c ? "vazio" : c.atrasado ? "atrasado" : c.st;
+
 function App(){
   const [papel,setPapel]=useState(null); const [meuProf,setMeuProf]=useState(null); const [uid,setUid]=useState(null);
   const [pacs,setPacs]=useState([]); const [pends,setPends]=useState([]); const [profs,setProfs]=useState([]); const [ags,setAgs]=useState([]); const [msgs,setMsgs]=useState([]);
-  const [loading,setLoading]=useState(true); const [aba,setAba]=useState("quadro");
+  const [loading,setLoading]=useState(true); const [aba,setAba]=useState("panorama");
+  // trilha (panorama): etapas, marcações da equipe, procedimentos registrados e pós-consulta em aberto
+  const [etapas,setEtapas]=useState(TRILHA_PADRAO); const [trilha,setTrilha]=useState([]); const [real,setReal]=useState([]); const [acomp,setAcomp]=useState([]);
+  const [semTrilha,setSemTrilha]=useState(false); const [celSel,setCelSel]=useState(null); const [editEtapas,setEditEtapas]=useState(false);
   const [busca,setBusca]=useState(""); const [fProf,setFProf]=useState("");
   const [selRaw,setSelRaw]=useState(null); const [novo,setNovo]=useState(false); const [over,setOver]=useState(null);
   const sel=selRaw;
@@ -179,16 +280,43 @@ function App(){
         sb.from("clinica_mensagens_programadas").select("*").order("enviar_em"),
       ]);
       setMsgs(mg.data||[]);
+      const [te,tr,re,ac]=await Promise.all([
+        sb.from("clinica_trilha_etapas").select("*").eq("ativo",true).order("ordem"),
+        sb.from("clinica_trilha").select("*"),
+        sb.from("clinica_realizados").select("id,paciente_id,data,procedimento"),
+        sb.from("clinica_acompanhamentos").select("id,paciente_id,paciente,proximos_passos,proximo_passo_outro,prazo,situacao,responsavel").eq("ativo",true),
+      ]);
+      // sem a tabela de etapas (trilha-schema.sql ainda não rodou): mostra as etapas padrão, só leitura
+      setSemTrilha(!!te.error); setEtapas(te.error || !(te.data||[]).length ? TRILHA_PADRAO : te.data);
+      setTrilha(tr.error?[]:(tr.data||[])); setReal(re.error?[]:(re.data||[])); setAcomp(ac.error?[]:(ac.data||[]).filter(x=>x.situacao!=="concluido"));
       if(p.error) alert("Pacientes: "+p.error.message);
       setPacs(p.data||[]); setPends(pe.data||[]); setProfs(pro.data||[]); setAgs(ag.data||[]);
     } else {
       setPapel("gestor"); setProfs([{id:"p1",nome:"Dra. Marina Alves"},{id:"p2",nome:"Dr. André Costa"}]);
+      const h=hojeStr(), D=(n)=>addD(h,n);
       setPacs([{id:"a",nome:"Ana Paula Souza",nascimento:"1990-03-12",telefone:"71 99999-0000",medico_responsavel_id:"p1",compartilhada:true,etapa:"investigacao",consentimento_em:"2026-09-01T10:00:00Z"},
                {id:"b",nome:"Carla Mendes",nascimento:"1986-11-02",medico_responsavel_id:"p1",compartilhada:false,etapa:"tratamento"},
-               {id:"c",nome:"Beatriz Lima",nascimento:"1994-07-20",medico_responsavel_id:"p2",compartilhada:true,etapa:"retorno"}]);
-      setPends([{id:"1",paciente_id:"a",tipo:"exame_solicitado",descricao:"USG transvaginal",vencimento:"2026-09-30",status:"aberta"},
-                {id:"2",paciente_id:"c",tipo:"retorno",descricao:"Retorno pós-consulta",vencimento:"2026-09-10",status:"aberta"}]);
-      setAgs([]);
+               {id:"c",nome:"Beatriz Lima",nascimento:"1994-07-20",medico_responsavel_id:"p2",compartilhada:true,etapa:"retorno"},
+               {id:"d",nome:"Daniela Rocha",nascimento:"1989-05-08",medico_responsavel_id:"p2",compartilhada:true,etapa:"tratamento"},
+               {id:"e",nome:"Elaine Freitas",nascimento:"1992-01-30",medico_responsavel_id:"p1",compartilhada:true,etapa:"primeira_consulta"},
+               {id:"f",nome:"Fernanda Dias",nascimento:"1987-09-14",medico_responsavel_id:"p1",compartilhada:true,etapa:"aguardando_resultados"},
+               {id:"g",nome:"Gabriela Nunes",nascimento:"1991-12-03",medico_responsavel_id:"p2",compartilhada:true,etapa:"gestante"}]);
+      setPends([{id:"1",paciente_id:"a",tipo:"exame_solicitado",descricao:"USG transvaginal",vencimento:D(5),status:"aberta"},
+                {id:"2",paciente_id:"c",tipo:"retorno",descricao:"Retorno pós-consulta",vencimento:D(-4),status:"aberta"}]);
+      setAgs([{id:"g1",paciente_id:"a",data:D(-40),hora:"09:00",tipo:"Consulta imuno",status:"realizado",profissional:"Dra. Marina Alves"},
+              {id:"g2",paciente_id:"a",data:D(3),hora:"10:00",tipo:"Retorno",status:"confirmado",profissional:"Dra. Marina Alves"},
+              {id:"g3",paciente_id:"b",data:D(-90),hora:"09:00",tipo:"Consulta",status:"realizado"},{id:"g4",paciente_id:"b",data:D(6),hora:"08:00",tipo:"Procedimento",status:"agendado"},
+              {id:"g5",paciente_id:"c",data:D(-70),hora:"11:00",tipo:"Consulta",status:"realizado"},{id:"g6",paciente_id:"c",data:D(-50),hora:"07:30",tipo:"Coleta",status:"realizado"},
+              {id:"g7",paciente_id:"d",data:D(-120),hora:"09:00",tipo:"Consulta",status:"realizado"},{id:"g8",paciente_id:"e",data:D(9),hora:"14:00",tipo:"Consulta",status:"agendado"},
+              {id:"g9",paciente_id:"f",data:D(-20),hora:"15:00",tipo:"Consulta imuno",status:"realizado"}]);
+      setReal([{id:"r1",paciente_id:"a",data:D(-30),procedimento:"Coleta de exames"},
+               {id:"r2",paciente_id:"b",data:D(-75),procedimento:"Exames pré-tratamento"},{id:"r3",paciente_id:"b",data:D(-50),procedimento:"Retorno"},
+               {id:"r4",paciente_id:"b",data:D(-35),procedimento:"Crossmatch"},{id:"r5",paciente_id:"b",data:D(-20),procedimento:"1ª etapa do tratamento"},
+               {id:"r6",paciente_id:"d",data:D(-100),procedimento:"Exames pré-tratamento"},{id:"r7",paciente_id:"d",data:D(-80),procedimento:"Retorno"},
+               {id:"r8",paciente_id:"d",data:D(-60),procedimento:"1ª etapa do tratamento"},{id:"r9",paciente_id:"d",data:D(-45),procedimento:"2ª etapa do tratamento"},
+               {id:"r10",paciente_id:"g",data:D(-200),procedimento:"Consulta"},{id:"r11",paciente_id:"g",data:D(-180),procedimento:"Exames pré-tratamento"},{id:"r12",paciente_id:"g",data:D(-30),procedimento:"USG"}]);
+      setAcomp([{id:"k1",paciente_id:"f",proximos_passos:["exames_pre"],prazo:D(-3),situacao:"pendente",responsavel:"Joana (recepção)"}]);
+      setTrilha([{paciente_id:"d",etapa_id:"d4",status:"nao_se_aplica",data:null,obs:"Médica dispensou"}]);
     }
     setLoading(false);
   }
@@ -249,6 +377,43 @@ function App(){
 
   const selAtual = sel ? (pacs.find(p=>p.id===sel.id)||sel) : null;
 
+  // ---- trilha ----
+  const cxTrilha={etapas,trilha,real,ags,acomp};
+  const MSG_SEM_TRILHA="O banco ainda não está pronto para a trilha. Peça para rodar o arquivo trilha-schema.sql (ou instalar-atualizacoes.sql) no Supabase, projeto da Aloimune.";
+  // grava a situação de uma etapa marcada pela equipe; "feito" também entra nos procedimentos realizados (histórico)
+  async function salvarCelula(p, e, f){
+    const row={ paciente_id:p.id, etapa_id:e.id, status:f.status, data:f.data||null, obs:(f.obs||"").trim()||null, atualizado_em:new Date().toISOString() };
+    const jaReal=real.some(x=>x.paciente_id===p.id && x.data===f.data && etapaDe(x.procedimento,etapas)?.id===e.id);
+    const novoReal= f.status==="feito" && f.data && !jaReal ? { paciente_id:p.id, data:f.data, procedimento:e.nome, obs:row.obs } : null;
+    if(sb){
+      if(semTrilha) return MSG_SEM_TRILHA;
+      const r=await sb.from("clinica_trilha").upsert(row,{onConflict:"paciente_id,etapa_id"});
+      if(r.error) return /does not exist|schema cache/.test(r.error.message) ? MSG_SEM_TRILHA : r.error.message;
+      if(novoReal){ const r2=await sb.from("clinica_realizados").insert(novoReal).select("id,paciente_id,data,procedimento").single(); if(!r2.error && r2.data) setReal(l=>[...l,r2.data]); }
+    } else if(novoReal) setReal(l=>[...l,{...novoReal,id:"n"+Date.now()}]);
+    setTrilha(l=>[...l.filter(x=>!(x.paciente_id===p.id && x.etapa_id===e.id)), row]);
+    return null;
+  }
+  // volta ao automático (Agenda / procedimentos / pós-consulta)
+  async function limparCelula(p, e){
+    if(sb){ const r=await sb.from("clinica_trilha").delete().eq("paciente_id",p.id).eq("etapa_id",e.id); if(r.error) return r.error.message; }
+    setTrilha(l=>l.filter(x=>!(x.paciente_id===p.id && x.etapa_id===e.id)));
+    return null;
+  }
+  async function salvarEtapas(lista, removidas){
+    if(sb){
+      if(semTrilha) return MSG_SEM_TRILHA;
+      for(const [i,e] of lista.entries()){
+        const row={ nome:e.nome.trim(), ordem:i+1, prazo_dias: e.prazo_dias===""||e.prazo_dias==null ? null : Number(e.prazo_dias), sinonimos:(e.sinonimos||"").trim()||null, ativo:true };
+        const r = e.id && !String(e.id).startsWith("n") ? await sb.from("clinica_trilha_etapas").update(row).eq("id",e.id) : await sb.from("clinica_trilha_etapas").insert(row);
+        if(r.error) return r.error.message;
+      }
+      for(const id of removidas){ const r=await sb.from("clinica_trilha_etapas").update({ativo:false}).eq("id",id); if(r.error) return r.error.message; }
+      const te=await sb.from("clinica_trilha_etapas").select("*").eq("ativo",true).order("ordem"); if(!te.error) setEtapas(te.data||[]);
+    } else setEtapas(lista.map((e,i)=>({...e,ordem:i+1,id:e.id||("n"+Date.now()+i),prazo_dias:e.prazo_dias===""?null:e.prazo_dias})));
+    return null;
+  }
+
   return (
     <div className="wrap">
       <div className="top">
@@ -257,7 +422,8 @@ function App(){
       </div>
 
       <div className="tabs">
-        <button className={aba==="quadro"?"on":""} onClick={()=>setAba("quadro")}>Quadro da jornada</button>
+        <button className={aba==="panorama"?"on":""} onClick={()=>setAba("panorama")}>Panorama da jornada</button>
+        <button className={aba==="quadro"?"on":""} onClick={()=>setAba("quadro")}>Quadro por etapa</button>
         <button className={aba==="lista"?"on":""} onClick={()=>setAba("lista")}>Lista</button>
         <button className={aba==="pendencias"?"on":""} onClick={()=>setAba("pendencias")}>Pendências{pends.length>0 && <span className={"badge"+(pendVenc>0?" bad":"")}>{pends.length}</span>}</button>
         {(papel==="gestor"||papel==="auditoria") && <button className={aba==="auditoria"?"on":""} onClick={()=>setAba("auditoria")}>Auditoria</button>}
@@ -270,7 +436,10 @@ function App(){
         {podeEditar && <button className="btn btn-primary" onClick={()=>setNovo(true)}>+ Nova paciente</button>}
       </div>
 
-      {loading ? <div className="empty">Carregando…</div> : aba==="quadro" ? (
+      {loading ? <div className="empty">Carregando…</div> : aba==="panorama" ? (
+        <Panorama pacs={visiveis} cx={cxTrilha} profNome={profNome} podeEditar={podeEditar} papel={papel} semTrilha={semTrilha}
+          onPac={setSel} onCel={(p,e)=>setCelSel({p,e})} onEtapas={()=>setEditEtapas(true)} />
+      ) : aba==="quadro" ? (
         <div className="board">
           {ETAPAS.map(([k,nome])=>{
             const lista=visiveis.filter(p=>p.etapa===k);
@@ -333,7 +502,11 @@ function App(){
       {novo && <PacienteForm p={{compartilhada:true,etapa:"primeira_consulta"}} profs={profs} meuProf={meuProf} onClose={()=>setNovo(false)} onSave={salvarPaciente} />}
       {selAtual && <Drawer p={selAtual} papel={papel} meuProf={meuProf} profs={profs} pends={pendsDe(selAtual.id)} ags={ags} msgs={msgs.filter(m=>m.paciente_id===selAtual.id)} podeClinico={podeClinico(selAtual)} podeEditar={podeEditar}
         onClose={()=>setSel(null)} onSave={salvarPaciente} onAddPend={addPend} onConcluirPend={concluirPend} onMover={moverEtapa} auditar={auditar} uid={uid} reload={load}
-        onLembrete={programarLembrete} onCancelarLembrete={cancelarLembrete} />}
+        onLembrete={programarLembrete} onCancelarLembrete={cancelarLembrete}
+        trilhaEtapas={etapas} trilhaInfo={calcTrilha(selAtual,cxTrilha)} onTrilhaCel={(e)=>setCelSel({p:selAtual,e})} onRealizados={(l,rm)=>setReal(x=>[...x.filter(y=>y.id!==rm),...l])} />}
+      {celSel && <TrilhaModal p={celSel.p} e={celSel.e} c={calcTrilha(celSel.p,cxTrilha).cel[celSel.e.id]} podeEditar={podeEditar}
+        onClose={()=>setCelSel(null)} onSave={(f)=>salvarCelula(celSel.p,celSel.e,f)} onLimpar={()=>limparCelula(celSel.p,celSel.e)} onAbrir={()=>{ const p=celSel.p; setCelSel(null); setSel(p); }} />}
+      {editEtapas && <EtapasEditor etapas={etapas} onClose={()=>setEditEtapas(false)} onSave={salvarEtapas} />}
     </div>
   );
 }
@@ -366,7 +539,7 @@ function PacienteForm({ p, profs, meuProf, onClose, onSave }){
   );
 }
 
-function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeEditar, onClose, onSave, onAddPend, onConcluirPend, onMover, auditar, uid, reload, onLembrete, onCancelarLembrete }){
+function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeEditar, onClose, onSave, onAddPend, onConcluirPend, onMover, auditar, uid, reload, onLembrete, onCancelarLembrete, trilhaEtapas, trilhaInfo, onTrilhaCel, onRealizados }){
   const [lem,setLem]=useState(null); // pendência para lembrar
   const [tab,setTab]=useState("historico"); const [editar,setEditar]=useState(false);
   const [registrando,setRegistrando]=useState(false);
@@ -471,10 +644,168 @@ function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeE
           </div>
         </>)}
 
-        {tab==="historico" && <Historico p={p} agsPac={hist} msgs={msgs} profNome={profNome} papel={papel} profs={profs} podeEditar={podeEditar} registrando={registrando} setRegistrando={setRegistrando} onMover={onMover} />}
+        {tab==="historico" && <TrilhaStepper etapas={trilhaEtapas} t={trilhaInfo} onCel={onTrilhaCel} />}
+        {tab==="historico" && <Historico p={p} agsPac={hist} msgs={msgs} profNome={profNome} papel={papel} profs={profs} podeEditar={podeEditar} registrando={registrando} setRegistrando={setRegistrando} onMover={onMover} onRealizados={onRealizados} />}
       </div>
       {editar && <PacienteForm p={p} profs={profs} meuProf={meuProf} onClose={()=>setEditar(false)} onSave={async(f)=>{ const e=await onSave(f); if(!e) setEditar(false); return e; }} />}
       {lem && <LembreteModal p={p} pend={lem} profNome={profNome} onClose={()=>setLem(null)} onSave={async(f)=>{ const e=await onLembrete(p,lem,f); if(!e) setLem(null); return e; }} />}
+    </div></div>
+  );
+}
+
+/* ===== PANORAMA DA JORNADA (trilha) ===== */
+// o texto do "próximo passo" de cada paciente
+function proxTxt(t){
+  if(!t.prox) return {cls:"fim", txt:"✓ Trilha concluída"};
+  const {e,c}=t.prox, d=c.data?fmtD(c.data).slice(0,5):"";
+  if(c.atrasado) return {cls:"atrasado", txt:`! ${e.nome} · venceu ${d}`};
+  if(c.st==="agendado") return {cls:"agendado", txt:`📅 ${e.nome} · ${d}`};
+  if(c.st==="pendente") return {cls:"pendente", txt:`⏳ ${e.nome}${d?" · prazo "+d:""}`};
+  return {cls:"a_agendar", txt:`＋ Agendar ${e.nome}${d?" · até "+d:""}`};
+}
+function Panorama({ pacs, cx, profNome, podeEditar, papel, semTrilha, onPac, onCel, onEtapas }){
+  const [f,setF]=useState("");
+  const h=hojeStr(), em7=addD(h,7), ets=cx.etapas;
+  const linhas=pacs.map(p=>({p,t:calcTrilha(p,cx)}));
+  const enc=linhas.filter(l=>l.p.etapa==="gestante" || l.t.st==="fim");
+  const ativas=linhas.filter(l=>!enc.includes(l));
+  const grupos={ "":ativas, atrasado:ativas.filter(l=>l.t.st==="atrasado"),
+    semana:ativas.filter(l=>l.t.st!=="atrasado" && l.t.due && l.t.due>=h && l.t.due<=em7),
+    a_agendar:ativas.filter(l=>l.t.st==="a_agendar"), fim:enc };
+  const RANK={atrasado:0,a_agendar:1,pendente:2,agendado:3,fim:4};
+  const lista=[...grupos[f]].sort((a,b)=> (RANK[a.t.st]-RANK[b.t.st]) || String(a.t.due||"9999").localeCompare(String(b.t.due||"9999")) || a.p.nome.localeCompare(b.p.nome));
+  const KPIS=[["","em acompanhamento",""],["atrasado","atrasadas","bad"],["semana","próximo passo em 7 dias","blue"],["a_agendar","sem próximo passo agendado","warn"],["fim","gestantes / trilha concluída","ok"]];
+  return <>
+    {semTrilha && podeEditar && <div className="note" style={{background:"var(--warn-bg)",borderColor:"#F0DDB0",color:"var(--warn)"}}>Mostrando as etapas padrão. Para a equipe poder marcar as etapas e a gestora editar o percurso, rode o arquivo <b>trilha-schema.sql</b> (ou instalar-atualizacoes.sql) no Supabase, projeto da Aloimune.</div>}
+    <div className="kpis">{KPIS.map(([k,n,cls])=><button key={k} className={"kpi "+cls+(f===k?" on":"")} onClick={()=>setF(f===k&&k?"":k)}><b>{grupos[k].length}</b><span>{n}</span></button>)}</div>
+    {lista.length===0 ? <div className="card"><div className="empty">{f==="atrasado"?"Nenhuma paciente atrasada. 🎉":f==="a_agendar"?"Todas as pacientes têm o próximo passo agendado. 🎉":"Nenhuma paciente aqui."}</div></div> :
+    <div className="pano-wrap"><table className="pano">
+      <thead><tr><th className="pn"><div style={{display:"flex",alignItems:"center",gap:8}}><span style={{flex:1}}>Paciente · próximo passo</span>
+        {papel==="gestor" && <button className="btn btn-ghost btn-sm" style={{padding:"3px 8px",fontSize:11,textTransform:"none",letterSpacing:0}} onClick={onEtapas} title="Editar as etapas do percurso">⚙ Etapas</button>}</div></th>
+        {ets.map(e=><th key={e.id} title={e.prazo_dias?`até ${e.prazo_dias} dias depois do passo anterior`:""}>{e.nome}</th>)}</tr></thead>
+      <tbody>{lista.map(({p,t})=>{ const nx=proxTxt(t); return (
+        <tr key={p.id}>
+          <td className="pn"><div className="nm" onClick={()=>onPac(p)}>{p.nome}</div>
+            <div className="md">{profNome(p.medico_responsavel_id)} · {t.nFeito}/{ets.length} etapas{t.ultData?` · último passo ${fmtD(t.ultData).slice(0,5)}`:""}</div>
+            <span className={"nx "+nx.cls} title={t.prox?t.prox.c.origem:""}>{nx.txt}</span></td>
+          {ets.map(e=>{ const c=t.cel[e.id], v=stVis(c); return (
+            <td key={e.id}><button className={"cel "+v+(c&&c.prox?" prox":"")} title={`${e.nome}: ${c?TR_ST[v]+(c.data?" · "+fmtD(c.data):"")+(c.origem?"\n"+c.origem:"")+(c.obs?"\n"+c.obs:""):"sem registro"}`} onClick={()=>onCel(p,e)}>
+              {c ? <><span className="i">{TR_IC[v]}</span>{c.data ? <span className="d">{fmtD(c.data).slice(0,5)}</span> : v==="a_agendar" ? <span className="d">agendar</span> : null}</> : <span className="i" style={{opacity:.3}}>·</span>}
+            </button></td>); })}
+        </tr>); })}</tbody></table></div>}
+    <div className="legenda">
+      {["feito","agendado","pendente","a_agendar","atrasado","nao_se_aplica"].map(k=><span key={k} style={{display:"inline-flex",alignItems:"center",gap:5}}><span className={"cel "+k}><span className="i">{TR_IC[k]}</span></span>{TR_ST[k]}</span>)}
+      <span style={{flex:1}}></span><span>Clique numa célula para marcar ou ver de onde veio. Agenda, procedimentos registrados e pós-consulta entram sozinhos.</span>
+    </div>
+  </>;
+}
+
+/* trilha na ficha da paciente (aba Histórico) */
+function TrilhaStepper({ etapas, t, onCel }){
+  if(!t || !etapas) return null;
+  const nx=proxTxt(t);
+  return <div className="card">
+    <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10,flexWrap:"wrap"}}>
+      <h3 style={{margin:0,flex:1}}>Trilha da paciente · {t.nFeito}/{etapas.length}</h3>
+      <span className={"nx "+nx.cls} style={{display:"inline-flex",fontSize:12,fontWeight:700,borderRadius:999,padding:"3px 10px"}}>Próximo: {nx.txt}</span>
+    </div>
+    <div className="stp">{etapas.map(e=>{ const c=t.cel[e.id], v=stVis(c); return (
+      <button key={e.id} className={"stp-i "+v+(c&&c.st==="feito"?" ok":"")} onClick={()=>onCel(e)} title={c?(c.origem||""):"sem registro"}>
+        <span className="c">{c?TR_IC[v]:""}</span><span className="l">{e.nome}</span>
+        <span className="w">{c ? (c.data?fmtD(c.data).slice(0,5):TR_ST[v].toLowerCase()) : ""}</span>
+      </button>); })}</div>
+  </div>;
+}
+
+/* marcar a situação de uma etapa para a paciente */
+function TrilhaModal({ p, e, c, podeEditar, onClose, onSave, onLimpar, onAbrir }){
+  const h=hojeStr(); const v=stVis(c);
+  const ini = c && ["feito","agendado","pendente","nao_se_aplica"].includes(c.st) ? c.st : "";
+  const [st,setSt]=useState(ini); const [data,setData]=useState(ini && c.data ? c.data : ""); // data prevista (a agendar/atrasado) não vira data de "feito"
+  const [obs,setObs]=useState(c&&c.manual ? (c.obs||"") : ""); const [err,setErr]=useState(""); const [salv,setSalv]=useState(false);
+  const OPC=[["feito","✓ Feito","ela já realizou"],["agendado","📅 Agendado","já tem data marcada"],["pendente","⏳ Aguardando","resultado, autorização, decisão da paciente…"],["nao_se_aplica","— Não se aplica","não faz parte do caso dela"]];
+  const escolher=(k)=>{ setSt(k); setErr(""); if(k==="feito" && (!data || data>h)) setData(h); if(k==="agendado" && data && data<h) setData(""); };
+  async function salvar(){
+    if(!st) return setErr("Escolha a situação.");
+    if((st==="feito"||st==="agendado") && !data) return setErr(st==="feito"?"Informe quando foi feito.":"Informe a data marcada.");
+    if(st==="feito" && data>h) return setErr("A data de “feito” não pode ser no futuro — use “Agendado”.");
+    setSalv(true); const r=await onSave({status:st, data: st==="nao_se_aplica"?null:data, obs}); setSalv(false);
+    if(r) setErr(r); else onClose();
+  }
+  async function limpar(){ setSalv(true); const r=await onLimpar(); setSalv(false); if(r) setErr(r); else onClose(); }
+  return (
+    <div className="rp-ov" onClick={onClose}><div className="rp" style={{width:"min(520px,100%)"}} onClick={ev=>ev.stopPropagation()}>
+      <div className="rp-h"><div style={{flex:1}}><h2>{e.nome}</h2><div className="s">{p.nome} · <a href="#" onClick={ev=>{ ev.preventDefault(); onAbrir(); }} style={{color:"var(--primary)"}}>abrir ficha</a></div></div>
+        <button className="btn btn-ghost btn-sm" onClick={onClose}>Fechar</button></div>
+      <div className="rp-b">
+        <div className="rp-sec">
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <span className={"cel "+v} style={{width:46,flex:"none"}}><span className="i">{c?TR_IC[v]:"·"}</span></span>
+            <div style={{fontSize:13.5}}><b>{c?TR_ST[v]:"Sem registro"}{c&&c.data?" · "+fmtD(c.data):""}</b>
+              <div style={{color:"var(--muted)",fontSize:12.5}}>{c ? c.origem : "Nada na Agenda, nos procedimentos ou no pós-consulta para esta etapa."}{c&&c.obs?" — "+c.obs:""}</div></div>
+          </div>
+        </div>
+        {podeEditar && <>
+          <div className="rp-sec">
+            <div className="rp-t"><span className="n">1</span>Situação desta etapa</div>
+            <div className="tm-st">{OPC.map(([k,n,d])=><button key={k} type="button" className={"rp-o"+(st===k?" on":"")} onClick={()=>escolher(k)} style={{flexDirection:"column",alignItems:"flex-start",gap:1,textAlign:"left"}}>
+              <span>{n}</span><span style={{fontSize:11.5,fontWeight:500,opacity:.8}}>{d}</span></button>)}</div>
+          </div>
+          {st && st!=="nao_se_aplica" && <div className="rp-sec">
+            <div className="rp-t"><span className="n">2</span>{st==="feito"?"Quando foi feito?":st==="agendado"?"Data marcada":"Prazo"} {st==="pendente" && <span className="opc">opcional</span>}</div>
+            <div className="rp-row">
+              {st==="feito" && <><button type="button" className={"rp-o"+(data===h?" on":"")} onClick={()=>setData(h)}>Hoje</button><button type="button" className={"rp-o"+(data===addD(h,-1)?" on":"")} onClick={()=>setData(addD(h,-1))}>Ontem</button></>}
+              <input type="date" value={data||""} max={st==="feito"?h:undefined} min={st==="agendado"?h:undefined} onChange={ev=>setData(ev.target.value)} />
+            </div>
+            {st==="agendado" && <div style={{fontSize:12,color:"var(--muted)",marginTop:8}}>Dica: o horário marcado na Agenda já aparece aqui sozinho.</div>}
+            {st==="feito" && <div style={{fontSize:12,color:"var(--muted)",marginTop:8}}>Também entra em “Procedimentos realizados” no histórico dela.</div>}
+          </div>}
+          {st && <div className="rp-sec">
+            <div className="rp-t"><span className="n">{st==="nao_se_aplica"?2:3}</span>Observação <span className="opc">opcional</span></div>
+            <input value={obs} onChange={ev=>setObs(ev.target.value)} placeholder={st==="pendente"?"ex.: aguardando resultado do laboratório":st==="nao_se_aplica"?"ex.: médica dispensou":"ex.: 2ª dose"} style={{width:"100%"}} />
+          </div>}
+        </>}
+        {err && <div className="rp-err">{err}</div>}
+      </div>
+      {podeEditar && <div className="rp-f">
+        <div className="resumo">{c&&c.manual ? <button className="btn btn-ghost btn-sm" onClick={limpar} disabled={salv} title="Apaga a marcação manual; a etapa volta a seguir a Agenda e os registros">↺ Voltar ao automático</button> : ""}</div>
+        <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+        <button className="btn btn-primary" onClick={salvar} disabled={salv||!st}>{salv?"Salvando…":"Salvar"}</button>
+      </div>}
+    </div></div>
+  );
+}
+
+/* a gestora define as etapas do percurso da clínica */
+function EtapasEditor({ etapas, onClose, onSave }){
+  const [l,setL]=useState(etapas.map(e=>({...e, prazo_dias:e.prazo_dias??""})));
+  const [rem,setRem]=useState([]); const [err,setErr]=useState(""); const [salv,setSalv]=useState(false);
+  const set=(i,k,v)=>setL(x=>x.map((e,j)=>j===i?{...e,[k]:v}:e));
+  const mover=(i,d)=>setL(x=>{ const y=[...x], j=i+d; if(j<0||j>=y.length) return x; [y[i],y[j]]=[y[j],y[i]]; return y; });
+  const tirar=(i)=>{ const e=l[i]; if(!confirm(`Tirar a etapa "${e.nome}" do percurso? As marcações já feitas ficam guardadas.`)) return; if(e.id && !String(e.id).startsWith("n")) setRem(r=>[...r,e.id]); setL(x=>x.filter((_,j)=>j!==i)); };
+  async function salvar(){
+    if(l.some(e=>!String(e.nome||"").trim())) return setErr("Toda etapa precisa de um nome.");
+    if(!l.length) return setErr("Deixe pelo menos uma etapa.");
+    setSalv(true); const r=await onSave(l,rem); setSalv(false); if(r) setErr(r); else onClose();
+  }
+  return (
+    <div className="rp-ov" onClick={onClose}><div className="rp" style={{width:"min(820px,100%)"}} onClick={ev=>ev.stopPropagation()}>
+      <div className="rp-h"><div style={{flex:1}}><h2>Etapas do percurso</h2><div className="s">As colunas do panorama, na ordem em que a paciente passa por elas.</div></div>
+        <button className="btn btn-ghost btn-sm" onClick={onClose}>Fechar</button></div>
+      <div className="rp-b">
+        <div className="et-row" style={{fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:".04em",color:"var(--muted)"}}><span>Ordem</span><span>Etapa</span><span title="Em até quantos dias depois do passo anterior">Prazo (dias)</span><span className="sin">Palavras na Agenda / registros</span><span></span></div>
+        {l.map((e,i)=>(<div key={e.id||i} className="et-row">
+          <div className="et-mv"><button onClick={()=>mover(i,-1)} title="Subir">▲</button><button onClick={()=>mover(i,1)} title="Descer">▼</button></div>
+          <input value={e.nome} onChange={ev=>set(i,"nome",ev.target.value)} placeholder="Nome da etapa" />
+          <input type="number" min="0" value={e.prazo_dias} onChange={ev=>set(i,"prazo_dias",ev.target.value)} placeholder="—" />
+          <input className="sin" value={e.sinonimos||""} onChange={ev=>set(i,"sinonimos",ev.target.value)} placeholder="ex.: crossmatch, cross" />
+          <button className="btn btn-ghost btn-sm" style={{padding:"5px 8px"}} onClick={()=>tirar(i)} title="Tirar do percurso">×</button>
+        </div>))}
+        <button className="btn btn-ghost btn-sm" style={{marginTop:10}} onClick={()=>setL(x=>[...x,{id:"n"+Date.now(),nome:"",prazo_dias:"",sinonimos:""}])}>＋ Adicionar etapa</button>
+        <div style={{fontSize:12.5,color:"var(--muted)",marginTop:12,lineHeight:1.5}}><b>Prazo:</b> em até quantos dias depois do último passo esta etapa deve acontecer — passou disso sem agendar, a paciente aparece como atrasada.<br/><b>Palavras:</b> como a etapa aparece no tipo da Agenda ou nos procedimentos registrados (separe por vírgula). É assim que o panorama marca sozinho.</div>
+        {err && <div className="rp-err">{err}</div>}
+      </div>
+      <div className="rp-f"><div className="resumo"></div><button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={salvar} disabled={salv}>{salv?"Salvando…":"Salvar etapas"}</button></div>
     </div></div>
   );
 }
@@ -498,15 +829,17 @@ const GRUPOS_PROC=[
 // etapa da jornada que o próximo passo do pós-consulta sugere (mesma regra do banco: acomp_etapa_sugerida)
 function etapaSugerida(passos){ const t=(l)=>(passos||[]).some(x=>l.includes(x));
   return t(["etapa1","etapa2","etapa3","reforco_crossmatch","reforco_intralipid","vacina"]) ? "tratamento" : t(["exames_pre","usg"]) ? "aguardando_resultados" : t(["retorno"]) ? "retorno" : t(["consulta"]) ? "investigacao" : null; }
-function Historico({ p, agsPac, msgs, profNome, papel, profs, podeEditar, registrando, setRegistrando, onMover }){
+function Historico({ p, agsPac, msgs, profNome, papel, profs, podeEditar, registrando, setRegistrando, onMover, onRealizados }){
   const [dados,setDados]=useState(null); const [filtro,setFiltro]=useState("");
   const [recarga,setRecarga]=useState(0); const [toast,setToast]=useState("");
   // grava um registro por procedimento marcado
   async function salvarRealizados(itens){
-    if(sb){ const r=await sb.from("clinica_realizados").insert(itens.map(x=>({ paciente_id:p.id, ...x })));
+    if(sb){ const r=await sb.from("clinica_realizados").insert(itens.map(x=>({ paciente_id:p.id, ...x }))).select("id,paciente_id,data,procedimento");
       if(r.error) return /does not exist|schema cache/.test(r.error.message) ? "O banco ainda não está pronto para guardar procedimentos. Peça para rodar o arquivo realizados-schema.sql no Supabase (projeto da Aloimune)." : r.error.message;
+      if(onRealizados) onRealizados(r.data||[]);
       setRecarga(v=>v+1); }
-    else setDados(d=>({...d, real:[...(d.real||[]),...itens.map((x,i)=>({...x,id:"n"+Date.now()+i,criado_em:new Date().toISOString()}))]}));
+    else { const novos=itens.map((x,i)=>({...x,paciente_id:p.id,id:"n"+Date.now()+i,criado_em:new Date().toISOString()}));
+      setDados(d=>({...d, real:[...(d.real||[]),...novos]})); if(onRealizados) onRealizados(novos); }
     setRegistrando(false); setToast(itens.length===1 ? `✓ ${itens[0].procedimento} registrado` : `✓ ${itens.length} procedimentos registrados`); setTimeout(()=>setToast(""),2600);
     return null;
   }
@@ -514,6 +847,7 @@ function Historico({ p, agsPac, msgs, profNome, papel, profs, podeEditar, regist
     if(!confirm(`Apagar o registro "${x.procedimento}" de ${fmtD(x.data)}?`)) return;
     if(sb){ const r=await sb.from("clinica_realizados").delete().eq("id",x.id); if(r.error) return alert(r.error.message); setRecarga(v=>v+1); }
     else setDados(d=>({...d, real:d.real.filter(y=>y.id!==x.id)}));
+    if(onRealizados) onRealizados([],x.id);
   }
   useEffect(()=>{ (async()=>{
     if(!sb){ // demonstração

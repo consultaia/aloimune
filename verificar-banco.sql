@@ -3,7 +3,7 @@
 -- Só LÊ, não muda nada. Rode no SQL Editor do projeto da Aloimune.
 -- Resultado: "✓ Tudo certo" ou uma linha para cada coisa que falta,
 -- dizendo qual arquivo .sql do projeto cria aquilo.
--- Gerado a partir do código das telas (36 tabelas, 271 colunas).
+-- Gerado a partir do código das telas (38 tabelas, 285 colunas).
 -- ==========================================================================
 with esperado(tabela, coluna) as (values
   ('agendamentos','confirmacao_enviada_em'),
@@ -172,6 +172,20 @@ with esperado(tabela, coluna) as (values
   ('clinica_realizados','paciente_id'),
   ('clinica_realizados','procedimento'),
   ('clinica_realizados','profissional'),
+  ('clinica_trilha','atualizado_em'),
+  ('clinica_trilha','atualizado_por'),
+  ('clinica_trilha','data'),
+  ('clinica_trilha','etapa_id'),
+  ('clinica_trilha','obs'),
+  ('clinica_trilha','paciente_id'),
+  ('clinica_trilha','status'),
+  ('clinica_trilha_etapas','ativo'),
+  ('clinica_trilha_etapas','criado_em'),
+  ('clinica_trilha_etapas','id'),
+  ('clinica_trilha_etapas','nome'),
+  ('clinica_trilha_etapas','ordem'),
+  ('clinica_trilha_etapas','prazo_dias'),
+  ('clinica_trilha_etapas','sinonimos'),
   ('colaboradores','admissao'),
   ('colaboradores','ativo'),
   ('colaboradores','aviso_dias'),
@@ -298,6 +312,8 @@ origem(tabela, arquivo) as (values
   ('clinica_pendencias','telas'),
   ('clinica_procedimentos','telas'),
   ('clinica_realizados','realizados-schema.sql'),
+  ('clinica_trilha','trilha-schema.sql'),
+  ('clinica_trilha_etapas','trilha-schema.sql'),
   ('colaboradores','telas'),
   ('conversas','telas'),
   ('despesas','telas'),
