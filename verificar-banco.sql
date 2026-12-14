@@ -3,7 +3,7 @@
 -- Só LÊ, não muda nada. Rode no SQL Editor do projeto da Aloimune.
 -- Resultado: "✓ Tudo certo" ou uma linha para cada coisa que falta,
 -- dizendo qual arquivo .sql do projeto cria aquilo.
--- Gerado a partir do código das telas (38 tabelas, 285 colunas).
+-- Gerado a partir do código das telas (39 tabelas, 293 colunas).
 -- ==========================================================================
 with esperado(tabela, coluna) as (values
   ('agendamentos','confirmacao_enviada_em'),
@@ -76,6 +76,14 @@ with esperado(tabela, coluna) as (values
   ('clinica_auditoria','registro_id'),
   ('clinica_auditoria','tabela'),
   ('clinica_auditoria','usuario_id'),
+  ('clinica_avisos_tratados','acao'),
+  ('clinica_avisos_tratados','ate'),
+  ('clinica_avisos_tratados','chave'),
+  ('clinica_avisos_tratados','criado_em'),
+  ('clinica_avisos_tratados','criado_por'),
+  ('clinica_avisos_tratados','id'),
+  ('clinica_avisos_tratados','obs'),
+  ('clinica_avisos_tratados','paciente_id'),
   ('clinica_datas','antecedencia'),
   ('clinica_datas','anual'),
   ('clinica_datas','categoria'),
@@ -300,6 +308,7 @@ origem(tabela, arquivo) as (values
   ('clinica_acompanhamentos_historico','instalar-atualizacoes.sql'),
   ('clinica_agenda_excecoes','telas'),
   ('clinica_auditoria','telas'),
+  ('clinica_avisos_tratados','instalar-atualizacoes.sql'),
   ('clinica_datas','instalar-atualizacoes.sql'),
   ('clinica_datas_ajustes','instalar-atualizacoes.sql'),
   ('clinica_datas_plano','instalar-atualizacoes.sql'),
