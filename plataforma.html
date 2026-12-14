@@ -611,7 +611,7 @@ function App(){
 
   // FUNCIONÁRIO: inventário + agenda (só leitura).
   if(papel==="recepcionista"){
-    const opts=[...(meuProf?[{key:"minha-agenda",nome:"Minha agenda",src:"agenda.html?profissional="+encodeURIComponent(meuProf.nome),ic:"calendar"}]:[]),{key:"agenda",nome:"Agenda",src:"agenda.html",ic:"calendar"},{key:"dri",nome:"Dri · WhatsApp",src:"whatsapp.html",ic:"chat"},{key:"pacientes",nome:"Pacientes",src:"pacientes.html",ic:"user"},{key:"acompanhamento",nome:"Acompanhamento",src:"acompanhamento.html",ic:"form"},{key:"atendimentos",nome:"Atendimentos",src:"produtividade.html",ic:"chart"},{key:"profissionais",nome:"Profissionais",src:"profissionais.html",ic:"steth"},{key:"inventario",nome:"Inventário",src:"estoque.html?somente=inventario",ic:"box"}];
+    const opts=[...(meuProf?[{key:"minha-agenda",nome:"Minha agenda",src:"agenda.html?profissional="+encodeURIComponent(meuProf.nome),ic:"calendar"}]:[]),{key:"agenda",nome:"Agenda",src:"agenda.html",ic:"calendar"},{key:"pacientes",nome:"Pacientes · panorama",src:"pacientes.html",ic:"user"},{key:"dri",nome:"Dri · WhatsApp",src:"whatsapp.html",ic:"chat"},{key:"acompanhamento",nome:"Acompanhamento",src:"acompanhamento.html",ic:"form"},{key:"atendimentos",nome:"Atendimentos",src:"produtividade.html",ic:"chart"},{key:"profissionais",nome:"Profissionais",src:"profissionais.html",ic:"steth"},{key:"inventario",nome:"Inventário",src:"estoque.html?somente=inventario",ic:"box"}];
     const cur=opts.find(o=>o.key===view)||opts[0];
     return (
       <div className="shell">
