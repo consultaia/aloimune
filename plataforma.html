@@ -40,6 +40,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-pt.js"></script>
 <script src="datas-comemorativas.js"></script>
+<script src="jornada-core.js?v=3"></script>
 
 <style>
   :root{
@@ -304,7 +305,7 @@ function Home({ onAbrir, papel }){
   const [aba,setAba]=useState("inicio"); // 'inicio' | 'atencao' — hook antes de qualquer return
   useEffect(()=>{ (async()=>{
     try{
-      const [docs, ins, lot, pts, le6, at, col, ag, eqm, pen, dri, dCad, dAj, dPl] = await Promise.all([
+      const [docs, ins, lot, pts, le6, at, col, ag, eqm, pen, dri, dCad, dAj, dPl, jPac, jEt, jTr, jRe, jAc, jAv] = await Promise.all([
         sb.from("documentos").select("validade,aviso_dias,obrigatorio,arquivo_url"),
         sb.from("insumos").select("*").eq("ativo",true),
         sb.from("lotes").select("*"),
@@ -312,13 +313,20 @@ function Home({ onAbrir, papel }){
         sb.from("leituras").select("*").order("medido_em",{ascending:false}).limit(400),
         sb.from("atendimentos").select("valor,status"),
         sb.from("colaboradores").select("*").eq("ativo",true),
-        sb.from("agendamentos").select("data,status,retorno_em,retorno_status"),
+        sb.from("agendamentos").select("id,data,hora,status,tipo,profissional,paciente,paciente_id,retorno_em,retorno_status"),
         sb.from("clinica_equipamentos").select("proxima_manutencao,calibracao_validade,ativo").eq("ativo",true),
-        sb.from("clinica_pendencias").select("vencimento,status").eq("status","aberta"),
+        sb.from("clinica_pendencias").select("id,paciente_id,tipo,descricao,vencimento,status").eq("status","aberta"),
         sb.from("conversas").select("telefone",{count:"exact",head:true}).eq("atendente",true),
         sb.from("clinica_datas").select("*"),
         sb.from("clinica_datas_ajustes").select("*"),
         sb.from("clinica_datas_plano").select("chave,ano,status"),
+        // jornada das pacientes (avisos da coordenação) — cada fonte é opcional
+        sb.from("clinica_pacientes").select("*").eq("ativo",true),
+        sb.from("clinica_trilha_etapas").select("*").eq("ativo",true).order("ordem"),
+        sb.from("clinica_trilha").select("*"),
+        sb.from("clinica_realizados").select("id,paciente_id,data,procedimento"),
+        sb.from("clinica_acompanhamentos").select("id,paciente_id,paciente,proximos_passos,proximo_passo_outro,prazo,situacao,responsavel,data_consulta,criado_em").eq("ativo",true),
+        sb.from("clinica_avisos_tratados").select("paciente_id,chave,ate,acao"),
       ]);
       // documentos
       let docVenc=0, docVence=0;
@@ -361,7 +369,16 @@ function Home({ onAbrir, papel }){
         const preparar=prox.filter(e=> e.dias<=e.antecedencia && ["planejar","producao",undefined].includes(stM[e.chave+"|"+e.data.slice(0,4)]) );
         return { preparar, proxima: prox.find(e=>!e.fim) || null }; })();
 
+      // avisos da jornada (mesma regra da aba Avisos em Pacientes)
+      const jornada=(()=>{ try{ const J=window.JORNADA; if(!J || jPac.error) return null;
+        const acs=jAc.error?[]:(jAc.data||[]);
+        const cx={ etapas: jEt.error||!(jEt.data||[]).length ? J.TRILHA_PADRAO : jEt.data, trilha:jTr.error?[]:(jTr.data||[]), real:jRe.error?[]:(jRe.data||[]),
+          ags:ag.data||[], acomp:acs.filter(x=>x.situacao!=="concluido"), acompTodos:acs, pends:(pen&&pen.data)||[] };
+        const l=J.avisos(jPac.data||[], cx, jAv.error?[]:(jAv.data||[]));
+        const pac=(sev)=>new Set(l.filter(a=>a.sev===sev).map(a=>a.p.id)).size;
+        return { bad:pac("bad"), warn:pac("warn"), nBad:l.filter(a=>a.sev==="bad").length }; }catch(_){ return null; } })();
       setRes({
+        jornada,
         datas,
         documentos:{ bad:docVenc, warn:docVence },
         estoque:{ bad:estCrit, warn:estBaixo+estVenc },
@@ -395,7 +412,10 @@ function Home({ onAbrir, papel }){
     if(res.agenda.warn) att.push({ sev:"warn", txt:`${res.agenda.warn} agendamento(s) de hoje a confirmar`, mod:"agenda" });
     if(res.dri && res.dri.fila) att.push({ sev:"bad", txt:`${res.dri.fila} conversa(s) no WhatsApp esperando um atendente`, mod:"dri" });
     if(res.agenda.retornos) att.push({ sev:"bad", txt:`${res.agenda.retornos} paciente(s) com retorno vencido — ligar para remarcar`, mod:"agenda" });
-    if(res.pacientes && res.pacientes.venc) att.push({ sev:"bad", txt:`${res.pacientes.venc} pendência(s) de paciente vencida(s) (exame, resultado, retorno)`, mod:"pacientes" });
+    if(res.jornada){ // a jornada já inclui as pendências vencidas
+      if(res.jornada.bad) att.push({ sev:"bad", txt:`${res.jornada.bad} paciente(s) com algo urgente na jornada (etapa atrasada, falta sem remarcar, agenda sem baixa…) — ver Pacientes › Avisos`, mod:"pacientes" });
+      if(res.jornada.warn) att.push({ sev:"warn", txt:`${res.jornada.warn} paciente(s) com próximo passo para resolver esta semana — ver Pacientes › Avisos`, mod:"pacientes" });
+    } else if(res.pacientes && res.pacientes.venc) att.push({ sev:"bad", txt:`${res.pacientes.venc} pendência(s) de paciente vencida(s) (exame, resultado, retorno)`, mod:"pacientes" });
     else if(res.pacientes && res.pacientes.total) att.push({ sev:"warn", txt:`${res.pacientes.total} pendência(s) de paciente em aberto`, mod:"pacientes" });
   }
   if(pronto && res.datas) res.datas.preparar.filter(e=>!e.fim).slice(0,4).forEach(e=> att.push({ sev:"blue", txt:`${e.titulo} — ${e.dias===0?"hoje":e.dias===1?"amanhã":`em ${e.dias} dias`} (${e.data.slice(8,10)}/${e.data.slice(5,7)}): preparar a ação`, mod:"datas" }));
@@ -411,6 +431,7 @@ function Home({ onAbrir, papel }){
     if(key==="acessos") return {cls:"muted", t:"Logins e perfis da equipe"};
     if(key==="financeiro") return {cls:"muted", t:"Receitas, despesas e resultado"};
     if(key==="acompanhamento") return {cls:"muted", t:"Pós-consulta: próximos passos e prazos"};
+    if(key==="pacientes" && pronto && res.jornada){ const j=res.jornada; return j.bad? {cls:"bad", t:`${j.bad} paciente(s) com aviso urgente`} : j.warn? {cls:"warn", t:`${j.warn} paciente(s) para resolver esta semana`} : {cls:"ok", t:"Jornada em dia"}; }
     if(key==="pacientes"){ const r=pronto?res.pacientes:null; if(!r) return {cls:"muted", t:"Jornada e pendências"}; return r.venc? {cls:"bad", t:`${r.venc} pendência(s) vencida(s)`} : r.total? {cls:"warn", t:`${r.total} pendência(s) em aberto`} : {cls:"ok", t:"Sem pendências"}; }
     const r=pronto ? res[key] : null;
     if(!r) return {cls:"muted", t:"—"};
