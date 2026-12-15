@@ -223,16 +223,16 @@ function semana(pacs, cx, tratados, ini, n){
   const byId={}; pacs.forEach(p=>byId[p.id]=p);
   pacs.forEach(p=>{
     if(p.etapa==="gestante" || fora(p,cx) || ehAntiga(p,cx,tratados)) return; const t=calcTrilha(p,cx);
-    const prep=preparoDe(p,cx), faltaTx=prep.falta.length?" · ⚠ falta: "+prep.falta.map(r=>r.item).join(", "):"", fora=p.de_fora?" · 🚌 de fora":"";
+    const prep=preparoDe(p,cx), faltaTx=prep.falta.length?" · ⚠ falta: "+prep.falta.map(r=>r.item).join(", "):"", foraTx=p.de_fora?" · 🚌 de fora":"";
     (cx.ags||[]).filter(a=>mesmaPac(a,p) && a.data>=h && !["cancelado","faltou","realizado"].includes(a.status)).forEach(a=>{
-      if(a.data>=ini && a.data<=fim) it.push({dia:a.data,ord:a.hora||"",ic:"📅",cls:prep.falta.length?"bad":"agenda",p,titulo:`${(a.hora||"").slice(0,5)} ${a.tipo||"Atendimento"}`.trim(),sub:`${a.profissional||""}${a.status==="confirmado"?" · confirmado":" · confirmar presença"}${faltaTx}${fora}`});
+      if(a.data>=ini && a.data<=fim) it.push({dia:a.data,ord:a.hora||"",ic:"📅",cls:prep.falta.length?"bad":"agenda",p,titulo:`${(a.hora||"").slice(0,5)} ${a.tipo||"Atendimento"}`.trim(),sub:`${a.profissional||""}${a.status==="confirmado"?" · confirmado":" · confirmar presença"}${faltaTx}${foraTx}`});
       // ligação de confirmação: D-2 (D-15 também, se ela vem de fora)
       if(a.status!=="confirmado") [2].concat(p.de_fora?[15]:[]).forEach(k=>{ let d=addD(a.data,-k); if(d<h) d=(k===2?h:null); if(!d || d<ini || d>fim) return;
-        it.push({dia:d,ord:"0",ic:"☎️",cls:prep.falta.length?"bad":"contato",p,titulo:k===2?`Confirmar presença de ${dd(a.data)} (${a.tipo||"atendimento"})`:`De fora: confirmar a vinda de ${dd(a.data)}`,sub:(prep.falta.length?"cobrar: "+prep.falta.map(r=>r.item).join(", "):"conferir exames, termos e pagamento")+fora}); });
+        it.push({dia:d,ord:"0",ic:"☎️",cls:prep.falta.length?"bad":"contato",p,titulo:k===2?`Confirmar presença de ${dd(a.data)} (${a.tipo||"atendimento"})`:`De fora: confirmar a vinda de ${dd(a.data)}`,sub:(prep.falta.length?"cobrar: "+prep.falta.map(r=>r.item).join(", "):"conferir exames, termos e pagamento")+foraTx}); });
     });
     // trilha agendada (pelo Forms) sem horário na Agenda
     if(t.prox && t.prox.c.st==="agendado" && t.prox.c.data>=ini && t.prox.c.data<=fim && String(t.prox.c.origem||"").startsWith("Forms"))
-      it.push({dia:t.prox.c.data,ord:"~",ic:"📅",cls:prep.falta.length?"bad":"agenda",p,titulo:`${t.prox.e.nome} (data do Forms)`,sub:"lance o horário na Agenda"+faltaTx+fora});
+      it.push({dia:t.prox.c.data,ord:"~",ic:"📅",cls:prep.falta.length?"bad":"agenda",p,titulo:`${t.prox.e.nome} (data do Forms)`,sub:"lance o horário na Agenda"+faltaTx+foraTx});
     if(t.prox && t.prox.c.data && t.prox.c.st!=="agendado"){ const d=dia(t.prox.c.data), e=t.prox.e, c=t.prox.c;
       if(d) it.push({dia:d,ord:"~",ic:c.st==="pendente"?"⏳":"＋",cls:d==="atrasado"?"bad":"prazo",p,titulo:c.st==="pendente"?`Prazo: ${e.nome} (aguardando)`:`Prazo para agendar: ${e.nome}`,sub:c.origem||""}); }
     if(t.semConduta) it.push({dia:ini<=h?"atrasado":null,ord:"",ic:"⚠️",cls:"bad",p,titulo:"Sem conduta definida",sub:t.prox?`próximo: ${t.prox.e.nome} — sem data`:"trilha completa — alta ou nova conduta"});
