@@ -40,7 +40,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-pt.js"></script>
 <script src="datas-comemorativas.js"></script>
-<script src="jornada-core.js?v=3"></script>
+<script src="jornada-core.js?v=4"></script>
 
 <style>
   :root{
@@ -305,7 +305,7 @@ function Home({ onAbrir, papel }){
   const [aba,setAba]=useState("inicio"); // 'inicio' | 'atencao' — hook antes de qualquer return
   useEffect(()=>{ (async()=>{
     try{
-      const [docs, ins, lot, pts, le6, at, col, ag, eqm, pen, dri, dCad, dAj, dPl, jPac, jEt, jTr, jRe, jAc, jAv] = await Promise.all([
+      const [docs, ins, lot, pts, le6, at, col, ag, eqm, pen, dri, dCad, dAj, dPl, jPac, jEt, jTr, jRe, jAc0, jAv, jPp] = await Promise.all([
         sb.from("documentos").select("validade,aviso_dias,obrigatorio,arquivo_url"),
         sb.from("insumos").select("*").eq("ativo",true),
         sb.from("lotes").select("*"),
@@ -325,9 +325,12 @@ function Home({ onAbrir, papel }){
         sb.from("clinica_trilha_etapas").select("*").eq("ativo",true).order("ordem"),
         sb.from("clinica_trilha").select("*"),
         sb.from("clinica_realizados").select("id,paciente_id,data,procedimento"),
-        sb.from("clinica_acompanhamentos").select("id,paciente_id,paciente,proximos_passos,proximo_passo_outro,prazo,situacao,responsavel,data_consulta,criado_em").eq("ativo",true),
-        sb.from("clinica_avisos_tratados").select("paciente_id,chave,ate,acao"),
+        sb.from("clinica_acompanhamentos").select("id,paciente_id,paciente,proximos_passos,proximo_passo_outro,prazo,situacao,responsavel,data_consulta,criado_em,concluido_em,data_agendada,itens_faltando").eq("ativo",true),
+        sb.from("clinica_avisos_tratados").select("paciente_id,chave,ate,acao,criado_em"),
+        sb.from("clinica_preparo").select("paciente_id,chave,item,status,origem,atualizado_em"),
       ]);
+      // sem preparo-schema.sql: acompanhamento sem as colunas novas
+      const jAc = jAc0.error ? await sb.from("clinica_acompanhamentos").select("id,paciente_id,paciente,proximos_passos,proximo_passo_outro,prazo,situacao,responsavel,data_consulta,criado_em").eq("ativo",true) : jAc0;
       // documentos
       let docVenc=0, docVence=0;
       (docs.data||[]).forEach(d=>{ const s=computeStatus(d).status; if(s==="vencido") docVenc++; else if(s==="a_vencer") docVence++; });
@@ -373,10 +376,13 @@ function Home({ onAbrir, papel }){
       const jornada=(()=>{ try{ const J=window.JORNADA; if(!J || jPac.error) return null;
         const acs=jAc.error?[]:(jAc.data||[]);
         const cx={ etapas: jEt.error||!(jEt.data||[]).length ? J.TRILHA_PADRAO : jEt.data, trilha:jTr.error?[]:(jTr.data||[]), real:jRe.error?[]:(jRe.data||[]),
-          ags:ag.data||[], acomp:acs.filter(x=>x.situacao!=="concluido"), acompTodos:acs, pends:(pen&&pen.data)||[] };
-        const l=J.avisos(jPac.data||[], cx, jAv.error?[]:(jAv.data||[]));
+          ags:ag.data||[], acomp:acs.filter(x=>x.situacao!=="concluido"), acompTodos:acs, pends:(pen&&pen.data)||[],
+          preparo:jPp.error?[]:(jPp.data||[]), tratados:jAv.error?[]:(jAv.data||[]), insumos:ins.error?[]:(ins.data||[]), lotes:lot.error?[]:(lot.data||[]) };
+        const sep=J.separar((jPac.data||[]), cx, cx.tratados);
+        const l=J.avisos(sep.ativas, cx, cx.tratados);
         const pac=(sev)=>new Set(l.filter(a=>a.sev===sev).map(a=>a.p.id)).size;
-        return { bad:pac("bad"), warn:pac("warn"), nBad:l.filter(a=>a.sev==="bad").length }; }catch(_){ return null; } })();
+        const prep=new Set(l.filter(a=>a.tipo==="preparo" && (a.sev==="bad"||a.sev==="warn")).map(a=>a.p.id)).size;
+        return { bad:pac("bad"), warn:pac("warn"), nBad:l.filter(a=>a.sev==="bad").length, prep, revisar:sep.revisar.length, estoque:J.estoqueAlertas(sep.ativas,cx).filter(x=>x.sev==="bad").length }; }catch(_){ return null; } })();
       setRes({
         jornada,
         datas,
@@ -414,6 +420,9 @@ function Home({ onAbrir, papel }){
     if(res.agenda.retornos) att.push({ sev:"bad", txt:`${res.agenda.retornos} paciente(s) com retorno vencido — ligar para remarcar`, mod:"agenda" });
     if(res.jornada){ // a jornada já inclui as pendências vencidas
       if(res.jornada.bad) att.push({ sev:"bad", txt:`${res.jornada.bad} paciente(s) com algo urgente na jornada (etapa atrasada, falta sem remarcar, agenda sem baixa…) — ver Pacientes › Avisos`, mod:"pacientes" });
+      if(res.jornada.prep) att.push({ sev:"bad", txt:`${res.jornada.prep} paciente(s) vêm nos próximos dias com item de preparo faltando (termo, exame, pagamento…) — ver Pacientes › Avisos`, mod:"pacientes" });
+      if(res.jornada.estoque) att.push({ sev:"bad", txt:`${res.jornada.estoque} insumo(s) sem estoque para os procedimentos já marcados nos próximos 14 dias — ver Pacientes › Avisos`, mod:"pacientes" });
+      if(res.jornada.revisar) att.push({ sev:"warn", txt:`${res.jornada.revisar} paciente(s) sem movimento há 6+ meses para revisar (arquivar ou manter) — ver Pacientes › Panorama`, mod:"pacientes" });
       if(res.jornada.warn) att.push({ sev:"warn", txt:`${res.jornada.warn} paciente(s) com próximo passo para resolver esta semana — ver Pacientes › Avisos`, mod:"pacientes" });
     } else if(res.pacientes && res.pacientes.venc) att.push({ sev:"bad", txt:`${res.pacientes.venc} pendência(s) de paciente vencida(s) (exame, resultado, retorno)`, mod:"pacientes" });
     else if(res.pacientes && res.pacientes.total) att.push({ sev:"warn", txt:`${res.pacientes.total} pendência(s) de paciente em aberto`, mod:"pacientes" });
