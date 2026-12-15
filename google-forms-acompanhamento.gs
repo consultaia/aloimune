@@ -19,6 +19,16 @@
    As perguntas são reconhecidas pelo título (Paciente, Telefone/WhatsApp, Data da
    consulta, Próximo passo, Prazo, Responsável, Situação, Observações). Perguntas
    que não forem reconhecidas vão para "Observações", nada se perde.
+
+   PREPARO (checklist do próximo passo) — perguntas opcionais, reconhecidas por
+   palavras no título:
+     • "O que ainda falta"            → itens que faltam   (título com "falta")
+     • "O que já foi feito / entregue" → itens resolvidos   (título com "já feito",
+                                                             "já foi feito" ou "entregue")
+     • "Data já agendada"             → data do próximo passo (título com "agendad")
+     • "Cidade onde mora"             → paciente de outra cidade (título com "cidade")
+   Use as MESMAS opções nas duas primeiras (ex.: Termo assinado, Sorologia do
+   parceiro, Pagamento) e não use vírgula dentro de uma opção.
    Se algum envio falhar, o Google manda um e-mail para o dono do formulário.
    ============================================================================ */
 
@@ -102,6 +112,11 @@ function normalizar_(s) {
 // qual campo da plataforma é cada pergunta (pelo título)
 function campoDaPergunta_(titulo) {
   const t = normalizar_(titulo);
+  // preparo: vem antes, porque "falta para o próximo passo" não é a pergunta de próximo passo
+  if (/falta/.test(t)) return "prep_falta";
+  if (/ja feito|ja foi feito|entregue|resolvid/.test(t)) return "prep_feito";
+  if (/agendad|data marcada/.test(t)) return "prep_data";
+  if (/cidade|de fora|onde mora/.test(t)) return "prep_cidade";
   if (/proximo passo|proximos passos/.test(t)) return "passos";
   if (/responsavel/.test(t)) return "responsavel";          // antes de telefone: "Responsável pelo contato"
   if (/telefone|whatsapp|celular/.test(t)) return "telefone";
@@ -155,7 +170,7 @@ function montarDados_(resposta) {
   const dados = { passos: [], outro: "", observacoes: "", resposta_id: resposta.getId(),
                   enviado_em: resposta.getTimestamp().toISOString(), email: "" };
   try { dados.email = resposta.getRespondentEmail() || ""; } catch (e) {}
-  const extras = [], outros = [];
+  const extras = [], outros = [], prep = [];
 
   resposta.getItemResponses().forEach(function (ir) {
     const titulo = ir.getItem().getTitle();
@@ -165,7 +180,12 @@ function montarDados_(resposta) {
     const texto = lista.filter(function (x) { return x !== null && x !== ""; }).join(", ");
     if (!texto) return;
 
-    if (campo === "passos") {
+    if (campo && campo.indexOf("prep_") === 0) {
+      // vai nas observações com um rótulo fixo; o banco lê e monta o checklist
+      const rot = { prep_falta: "Falta", prep_feito: "Já feito", prep_data: "Data agendada", prep_cidade: "Cidade" }[campo];
+      const v = campo === "prep_data" ? (dataISO_(valor) || texto) : lista.map(function (x) { return String(x).replace(/[,;]/g, " ").trim(); }).filter(String).join(", ");
+      if (v) prep.push(rot + ": " + v);
+    } else if (campo === "passos") {
       lista.forEach(function (op) {
         const c = codigoDoPasso_(op);
         if (c) { if (dados.passos.indexOf(c) < 0) dados.passos.push(c); }
@@ -190,6 +210,6 @@ function montarDados_(resposta) {
     if (dados.passos.indexOf("outro") < 0) dados.passos.push("outro");
     dados.outro = outros.join(", ");
   }
-  if (extras.length) dados.observacoes = [dados.observacoes].concat(extras).filter(String).join("\n");
+  if (extras.length || prep.length) dados.observacoes = [dados.observacoes].concat(extras, prep).filter(String).join("\n");
   return dados;
 }

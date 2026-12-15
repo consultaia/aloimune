@@ -44,6 +44,19 @@ function calcTrilha(p, cx){
   (cx.acomp||[]).filter(x=>x.situacao!=="concluido" && mesmaPac(x,p)).forEach(x=>{
     (Array.isArray(x.proximos_passos)?x.proximos_passos:[]).forEach(k=>{ const e=etapaDe(k==="outro"?x.proximo_passo_outro:(PASSO_H[k]||k),ets);
       if(e && !pend[e.id]) pend[e.id]={data:x.prazo||null,origem:"Pós-consulta"+(x.responsavel?" · responsável "+x.responsavel:"")}; }); });
+  // o que as atendentes lançaram no Forms do pós-consulta
+  const passosE=(x)=>(Array.isArray(x.proximos_passos)?x.proximos_passos:[]).map(k=>etapaDe(k==="outro"?x.proximo_passo_outro:(PASSO_H[k]||k),ets)).filter(Boolean);
+  const meusAc=(cx.acompTodos||cx.acomp||[]).filter(x=>mesmaPac(x,p));
+  // houve consulta (data_consulta do Forms) = a primeira consulta foi feita
+  const cons=meusAc.map(x=>x.data_consulta).filter(d=>d && d<=h).sort()[0];
+  if(cons && ets[0] && !feitos[ets[0].id]) feitos[ets[0].id]={data:cons,origem:"Pós-consulta (Forms) de "+fmtD(cons)};
+  meusAc.forEach(x=>{
+    if(x.situacao==="concluido"){ const d=String(x.concluido_em||x.data_agendada||x.prazo||"").slice(0,10);
+      if(d && d<=h) passosE(x).forEach(e=>{ if(!feitos[e.id]) feitos[e.id]={data:d,origem:"Pós-consulta concluído (Acompanhamento)"}; }); return; }
+    if(x.data_agendada) passosE(x).forEach(e=>{ if(feitos[e.id]) return;
+      if(x.data_agendada>=h){ if(!agds[e.id]||x.data_agendada<agds[e.id].data) agds[e.id]={data:x.data_agendada,origem:"Forms: data agendada"+(x.responsavel?" · "+x.responsavel:"")}; }
+      else if(!pend[e.id]) pend[e.id]={data:x.data_agendada,origem:"Forms: estava agendado para "+fmtD(x.data_agendada)+" — confirme se foi feito"}; });
+  });
   (cx.trilha||[]).filter(r=>r.paciente_id===p.id).forEach(r=>{ man[r.etapa_id]=r; });
   ets.forEach(e=>{ const m=man[e.id];
     if(m) cel[e.id]={st:m.status,data:m.data,obs:m.obs,origem:"Marcado pela equipe",manual:true};
@@ -90,8 +103,9 @@ const ehConsulta=(t)=> /consulta|retorno|avalia/i.test(t||"Consulta");
 function avisos(pacs, cx, tratados){
   const h=hojeStr(), em7=addD(h,7), em21=addD(h,21), out=[];
   const oculto={}; (tratados||[]).forEach(d=>{ if(!d.ate || d.ate>h) oculto[d.paciente_id+"|"+d.chave]=true; });
+  const dup=duplicados(pacs);
   pacs.forEach(p=>{
-    if(p.etapa==="gestante") return;
+    if(p.etapa==="gestante" || fora(p,cx) || ehAntiga(p,cx,tratados)) return;
     const t=calcTrilha(p,cx); const L=[];
     const add=(o)=>L.push(o);
     const meusAgs=(cx.ags||[]).filter(a=>mesmaPac(a,p));
@@ -165,10 +179,32 @@ function avisos(pacs, cx, tratados){
     if(!L.some(x=>x.sev==="bad") && !t.semConduta && !futuro && ultMov && diasEntre(ultMov,h)>=60 && t.st!=="fim")
       add({tipo:"parada",sev:"warn",chave:"parada|"+ultMov,ref:ultMov,titulo:`Sem movimento há ${diasEntre(ultMov,h)} dias`,
         porque:`O último passo foi em ${dd(ultMov)} e não há nada agendado. Vale ligar para saber como ela está.`,acao:"contato"});
+    // 7b) PREPARO: o que falta para a próxima vinda — avisa com antecedência (15 dias se ela vem de fora, 7 se mora aqui)
+    const prep=preparoDe(p,cx), vinda=proximaVinda(p,cx,t), jan=janelaPreparo(p);
+    const deFora=p.de_fora?` Ela vem de ${p.cidade||"outra cidade"} — não dá para resolver na hora.`:"";
+    if(prep.falta.length){ const itens=prep.falta.map(r=>r.item), lista=itens.join(", ");
+      const ch="preparo|"+(vinda?vinda.data:"sem_data")+"|"+prep.falta.map(r=>r.chave).sort().join(",");
+      if(vinda){ const n=diasEntre(h,vinda.data);
+        if(n<=jan) add({tipo:"preparo",sev:n<=(p.de_fora?7:3)?"bad":"warn",chave:ch,ref:vinda.data,due:vinda.data,itens,
+          titulo:`Falta${itens.length>1?"m":""} ${itens.length} ite${itens.length>1?"ns":"m"} para ${vinda.oque} de ${dd(vinda.data)}${n===0?" (hoje)":n===1?" (amanhã)":` (em ${n} dias)`}`,
+          porque:`Pendente: ${lista}.${deFora}`,acao:"preparo"});
+        else if(n<=jan+14) add({tipo:"preparo",sev:"prox",chave:ch,ref:vinda.data,due:vinda.data,itens,titulo:`Preparo para ${vinda.oque} de ${dd(vinda.data)}: ${itens.length} pendente(s)`,
+          porque:`Pendente: ${lista}. Ainda há tempo — resolva antes dos ${jan} dias.${deFora}`,acao:"preparo"}); }
+      else add({tipo:"preparo",sev:"info",chave:ch,itens,titulo:`${itens.length} ite${itens.length>1?"ns":"m"} de preparo pendente(s)`,
+          porque:`Pendente: ${lista}. Ainda não há data marcada — quando marcar, o aviso passa a contar os dias.`,acao:"preparo"}); }
+    // 7c) confirmar presença: vinda em até 2 dias (15 se é de fora: confirmar viagem e preparo) e o horário não está confirmado
+    if(vinda && vinda.ag && vinda.ag.status!=="confirmado"){ const n=diasEntre(h,vinda.data);
+      if(n<=2 || (p.de_fora && n<=15 && n>=13)) add({tipo:"confirmar",sev:"warn",chave:"confirmar|"+(vinda.ag.id||vinda.data)+"|"+(n<=2?"d2":"d15"),ref:vinda.data,
+        titulo:n<=2?`Confirmar presença: ${vinda.oque} ${n===0?"hoje":n===1?"amanhã":"em 2 dias"} (${dd(vinda.data)}${vinda.hora?" "+vinda.hora.slice(0,5):""})`:`Paciente de fora: confirmar a vinda de ${dd(vinda.data)}`,
+        porque:(n<=2?"Ligue para confirmar o horário":"Faltam 15 dias: confirme a viagem")+(prep.falta.length?` e cobre o que falta: ${prep.falta.map(r=>r.item).join(", ")}.`:" e se está tudo pronto (exames, termos, pagamento).")+deFora,acao:"contato"}); }
+    // 7d) possível cadastro duplicado
+    if(dup[p.id]) add({tipo:"duplicado",sev:"info",chave:"dup|"+dup[p.id].map(x=>x.p.id).sort().join(","),dups:dup[p.id],
+      titulo:`Possível cadastro duplicado: ${dup[p.id].map(x=>x.p.nome+(x.p.arquivada?" (arquivada)":"")).join(", ")}`,
+      porque:`Mesmo ${[...new Set(dup[p.id].map(x=>x.por))].join(" / ")}. Se for a mesma pessoa, continue no cadastro antigo (${dup[p.id].some(x=>x.p.arquivada)?"reative-o e ":""}arquive o novo) para o histórico não se dividir.`,acao:"cadastro"});
     // 8) cadastro incompleto
-    const falta=[!p.telefone&&"telefone", !p.consentimento_em&&"consentimento LGPD"].filter(Boolean);
+    const falta=[!p.telefone&&"telefone", !p.medico_responsavel_id&&"médico responsável", !p.consentimento_em&&"consentimento LGPD"].filter(Boolean);
     if(falta.length) add({tipo:"cadastro",sev:"info",chave:"cadastro|"+falta.join(","),titulo:`Cadastro sem ${falta.join(" e ")}`,
-      porque:!p.telefone?"Sem telefone a equipe não consegue fazer o contato dos próximos passos.":"Registre a autorização da paciente para o uso dos dados (LGPD).",acao:"cadastro"});
+      porque:!p.telefone?"Sem telefone a equipe não consegue fazer o contato dos próximos passos.":!p.medico_responsavel_id?"Sem médico responsável a paciente não aparece no filtro do médico nem na produtividade.":"Registre a autorização da paciente para o uso dos dados (LGPD).",acao:"cadastro"});
     L.forEach(a=>{ const id=p.id+"|"+a.chave; if(a.fixo || !oculto[id]) out.push({...a,p,t,id}); });
   });
   const R={bad:0,warn:1,prox:2,info:3}; return out.sort((a,b)=>(R[a.sev]-R[b.sev]) || String(a.ref||"9999").localeCompare(String(b.ref||"9999")));
@@ -186,9 +222,17 @@ function semana(pacs, cx, tratados, ini, n){
   const dia=(d)=> d<h ? (ini<=h ? "atrasado" : null) : (d>=ini && d<=fim ? d : null);
   const byId={}; pacs.forEach(p=>byId[p.id]=p);
   pacs.forEach(p=>{
-    if(p.etapa==="gestante") return; const t=calcTrilha(p,cx);
-    (cx.ags||[]).filter(a=>mesmaPac(a,p) && a.data>=ini && a.data<=fim && a.data>=h && !["cancelado","faltou","realizado"].includes(a.status)).forEach(a=>
-      it.push({dia:a.data,ord:a.hora||"",ic:"📅",cls:"agenda",p,titulo:`${(a.hora||"").slice(0,5)} ${a.tipo||"Atendimento"}`.trim(),sub:`${a.profissional||""}${a.status==="confirmado"?" · confirmado":" · confirmar presença"}`}));
+    if(p.etapa==="gestante" || fora(p,cx) || ehAntiga(p,cx,tratados)) return; const t=calcTrilha(p,cx);
+    const prep=preparoDe(p,cx), faltaTx=prep.falta.length?" · ⚠ falta: "+prep.falta.map(r=>r.item).join(", "):"", foraTx=p.de_fora?" · 🚌 de fora":"";
+    (cx.ags||[]).filter(a=>mesmaPac(a,p) && a.data>=h && !["cancelado","faltou","realizado"].includes(a.status)).forEach(a=>{
+      if(a.data>=ini && a.data<=fim) it.push({dia:a.data,ord:a.hora||"",ic:"📅",cls:prep.falta.length?"bad":"agenda",p,titulo:`${(a.hora||"").slice(0,5)} ${a.tipo||"Atendimento"}`.trim(),sub:`${a.profissional||""}${a.status==="confirmado"?" · confirmado":" · confirmar presença"}${faltaTx}${foraTx}`});
+      // ligação de confirmação: D-2 (D-15 também, se ela vem de fora)
+      if(a.status!=="confirmado") [2].concat(p.de_fora?[15]:[]).forEach(k=>{ let d=addD(a.data,-k); if(d<h) d=(k===2?h:null); if(!d || d<ini || d>fim) return;
+        it.push({dia:d,ord:"0",ic:"☎️",cls:prep.falta.length?"bad":"contato",p,titulo:k===2?`Confirmar presença de ${dd(a.data)} (${a.tipo||"atendimento"})`:`De fora: confirmar a vinda de ${dd(a.data)}`,sub:(prep.falta.length?"cobrar: "+prep.falta.map(r=>r.item).join(", "):"conferir exames, termos e pagamento")+foraTx}); });
+    });
+    // trilha agendada (pelo Forms) sem horário na Agenda
+    if(t.prox && t.prox.c.st==="agendado" && t.prox.c.data>=ini && t.prox.c.data<=fim && String(t.prox.c.origem||"").startsWith("Forms"))
+      it.push({dia:t.prox.c.data,ord:"~",ic:"📅",cls:prep.falta.length?"bad":"agenda",p,titulo:`${t.prox.e.nome} (data do Forms)`,sub:"lance o horário na Agenda"+faltaTx+foraTx});
     if(t.prox && t.prox.c.data && t.prox.c.st!=="agendado"){ const d=dia(t.prox.c.data), e=t.prox.e, c=t.prox.c;
       if(d) it.push({dia:d,ord:"~",ic:c.st==="pendente"?"⏳":"＋",cls:d==="atrasado"?"bad":"prazo",p,titulo:c.st==="pendente"?`Prazo: ${e.nome} (aguardando)`:`Prazo para agendar: ${e.nome}`,sub:c.origem||""}); }
     if(t.semConduta) it.push({dia:ini<=h?"atrasado":null,ord:"",ic:"⚠️",cls:"bad",p,titulo:"Sem conduta definida",sub:t.prox?`próximo: ${t.prox.e.nome} — sem data`:"trilha completa — alta ou nova conduta"});
@@ -206,5 +250,63 @@ function semana(pacs, cx, tratados, ini, n){
   const dias=[]; if(ini<=h) dias.push("atrasado"); for(let i=0;i<n;i++) dias.push(addD(ini,i));
   return dias.map(d=>({dia:d, itens:it.filter(x=>x.dia===d).sort((a,b)=>String(a.ord).localeCompare(String(b.ord))||a.p.nome.localeCompare(b.p.nome))}));
 }
-window.JORNADA={ semana,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
+
+/* ===== PREPARO (checklist do que falta para o próximo passo) =====
+   Lançado pelas atendentes no Forms ("O que ainda falta" / "O que já foi feito") ou marcado na plataforma. */
+function preparoDe(p, cx){ const L=(cx.preparo||[]).filter(r=>r.paciente_id===p.id);
+  return { falta:L.filter(r=>r.status==="falta"), ok:L.filter(r=>r.status==="ok"), na:L.filter(r=>r.status==="nao_se_aplica"), todos:L }; }
+// a próxima vinda dela à clínica: horário na Agenda ou etapa agendada na trilha
+function proximaVinda(p, cx, t){ const h=hojeStr();
+  const a=(cx.ags||[]).filter(a=>mesmaPac(a,p) && a.data>=h && !["cancelado","faltou","realizado"].includes(a.status)).sort((x,y)=>(x.data+(x.hora||"")).localeCompare(y.data+(y.hora||"")))[0];
+  const tr = t && t.prox && t.prox.c.st==="agendado" && t.prox.c.data>=h ? t.prox : null;
+  if(a && (!tr || a.data<=tr.c.data)) return {data:a.data,hora:a.hora,oque:a.tipo||"Atendimento",ag:a};
+  if(tr) return {data:tr.c.data,hora:tr.c.hora,oque:tr.e.nome};
+  return null; }
+const janelaPreparo=(p)=> p.de_fora ? 15 : 7;
+/* ===== TRIAGEM DAS ANTIGAS =====
+   Último movimento da paciente (qualquer coisa: atendimento, agendamento, Forms, trilha, checklist, contato).
+   Sem nada há 6+ meses → vai para "Revisar" (arquivar ou manter), fora dos avisos e do panorama. */
+const DIAS_ANTIGA=180;
+function ultimoMov(p, cx){ const ds=[];
+  (cx.real||[]).forEach(x=>{ if(x.paciente_id===p.id) ds.push(x.data); });
+  (cx.ags||[]).forEach(a=>{ if(mesmaPac(a,p) && a.status!=="cancelado") ds.push(a.data); });
+  (cx.acompTodos||cx.acomp||[]).forEach(x=>{ if(mesmaPac(x,p)) ds.push(x.data_consulta||String(x.criado_em||"").slice(0,10), x.data_agendada); });
+  (cx.trilha||[]).forEach(r=>{ if(r.paciente_id===p.id) ds.push(r.data, String(r.atualizado_em||"").slice(0,10)); });
+  (cx.preparo||[]).forEach(r=>{ if(r.paciente_id===p.id && r.origem==="Plataforma") ds.push(String(r.atualizado_em||"").slice(0,10)); });
+  (cx.tratados||[]).forEach(r=>{ if(r.paciente_id===p.id && r.chave!=="triagem") ds.push(String(r.criado_em||"").slice(0,10)); });
+  const v=ds.filter(Boolean).sort().pop()||null;
+  return v || (p.criado_em ? String(p.criado_em).slice(0,10) : null); }
+// arquivada que voltou: teve movimento (Agenda, Forms, trilha…) depois de ser arquivada → volta sozinha para a jornada
+function voltou(p, cx){ if(!p.arquivada) return false; const u=ultimoMov(p,cx), a=String(p.arquivada_em||"").slice(0,10); return !!(u && a && u>a); }
+const fora=(p,cx)=> p.arquivada && !voltou(p,cx);
+function ehAntiga(p, cx, tratados){ const h=hojeStr(); if(fora(p,cx) || p.etapa==="gestante") return false;
+  if((tratados||cx.tratados||[]).some(d=>d.paciente_id===p.id && d.chave==="triagem" && d.ate && d.ate>h)) return false; // "manter" vale 6 meses
+  const u=ultimoMov(p,cx); return !!u && diasEntre(u,h)>=DIAS_ANTIGA; }
+// pacientes que entram na jornada (avisos, plano, panorama) e as que vão para revisão
+function separar(pacs, cx, tratados){ const ativas=[], revisar=[], arquivadas=[];
+  pacs.forEach(p=>{ if(fora(p,cx)) arquivadas.push(p); else if(ehAntiga(p,cx,tratados)) revisar.push({p,ult:ultimoMov(p,cx)}); else ativas.push(p); });
+  revisar.sort((a,b)=>String(a.ult||"").localeCompare(String(b.ult||"")));
+  return {ativas, revisar, arquivadas}; }
+/* ===== CADASTROS DUPLICADOS (mesmo nome ou mesmo telefone) ===== */
+const telN=(t)=>{ const d=String(t||"").replace(/\D/g,""); return d.length>=8 ? d.slice(-8) : ""; };
+function duplicados(pacs){ const n={}, t={}, out={};
+  pacs.forEach(p=>{ const a=norm(p.nome); if(a) (n[a]=n[a]||[]).push(p); const b=telN(p.telefone); if(b) (t[b]=t[b]||[]).push(p); });
+  const marca=(g,por)=>{ if(g.length<2) return; g.forEach(p=>{ (out[p.id]=out[p.id]||[]); g.forEach(o=>{ if(o.id===p.id) return; const j=out[p.id].find(x=>x.p.id===o.id); if(!j) out[p.id].push({p:o,por}); else if(j.por!==por) j.por="nome e telefone"; }); }); };
+  Object.values(n).forEach(g=>marca(g,"nome")); Object.values(t).forEach(g=>marca(g,"telefone"));
+  return out; }
+/* ===== ESTOQUE × AGENDA =====
+   Procedimentos marcados nos próximos 14 dias × insumos cujo nome lembra a etapa (ex.: "Intralipid").
+   É uma conferência pelo nome: avisa quando o estoque não cobre o que já está agendado. */
+function estoqueAlertas(pacs, cx){ const h=hojeStr(), fim=addD(h,14), ets=cx.etapas, out=[];
+  if(!(cx.insumos||[]).length) return out;
+  const qtd={}; (cx.lotes||[]).forEach(l=>{ if(l.validade && l.validade<h) return; qtd[l.insumo_id]=(qtd[l.insumo_id]||0)+Number(l.quantidade||0); });
+  const marc={}; // etapa -> [{p,data}]
+  pacs.forEach(p=>{ if(p.etapa==="gestante"||fora(p,cx)) return; const t=calcTrilha(p,cx);
+    ets.forEach(e=>{ const c=t.cel[e.id]; if(c && c.st==="agendado" && c.data>=h && c.data<=fim) (marc[e.id]=marc[e.id]||[]).push({p,data:c.data}); }); });
+  (cx.insumos||[]).forEach(i=>{ const e=etapaDe(i.nome,ets); if(!e || e===ets[0] || !marc[e.id]) return;
+    const pre=marc[e.id].sort((a,b)=>a.data.localeCompare(b.data)), tem=qtd[i.id]||0, min=i.estoque_ideal&&i.vermelho_pct?Math.ceil(i.estoque_ideal*i.vermelho_pct/100):0;
+    if(tem < pre.length) out.push({sev:"bad",insumo:i,etapa:e,tem,precisa:pre.length,pacs:pre,titulo:`${i.nome}: ${tem} ${i.unidade||"un"} em estoque para ${pre.length} ${e.nome} marcado(s) até ${dd(fim)}`,porque:`Primeira: ${pre[0].p.nome} em ${dd(pre[0].data)}. Compre/reponha antes.`});
+    else if(min && tem-pre.length < min) out.push({sev:"warn",insumo:i,etapa:e,tem,precisa:pre.length,pacs:pre,titulo:`${i.nome}: depois dos ${pre.length} ${e.nome} marcados sobra ${tem-pre.length} ${i.unidade||"un"} (abaixo do mínimo)`,porque:"Já dá para programar a reposição."}); });
+  return out; }
+window.JORNADA={ voltou, semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
 })();
