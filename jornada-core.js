@@ -105,7 +105,7 @@ function avisos(pacs, cx, tratados){
   const oculto={}; (tratados||[]).forEach(d=>{ if(!d.ate || d.ate>h) oculto[d.paciente_id+"|"+d.chave]=true; });
   const dup=duplicados(pacs);
   pacs.forEach(p=>{
-    if(p.etapa==="gestante" || p.arquivada || ehAntiga(p,cx,tratados)) return;
+    if(p.etapa==="gestante" || fora(p,cx) || ehAntiga(p,cx,tratados)) return;
     const t=calcTrilha(p,cx); const L=[];
     const add=(o)=>L.push(o);
     const meusAgs=(cx.ags||[]).filter(a=>mesmaPac(a,p));
@@ -199,8 +199,8 @@ function avisos(pacs, cx, tratados){
         porque:(n<=2?"Ligue para confirmar o horário":"Faltam 15 dias: confirme a viagem")+(prep.falta.length?` e cobre o que falta: ${prep.falta.map(r=>r.item).join(", ")}.`:" e se está tudo pronto (exames, termos, pagamento).")+deFora,acao:"contato"}); }
     // 7d) possível cadastro duplicado
     if(dup[p.id]) add({tipo:"duplicado",sev:"info",chave:"dup|"+dup[p.id].map(x=>x.p.id).sort().join(","),dups:dup[p.id],
-      titulo:`Possível cadastro duplicado: ${dup[p.id].map(x=>x.p.nome).join(", ")}`,
-      porque:`Mesmo ${[...new Set(dup[p.id].map(x=>x.por))].join(" / ")}. Se for a mesma pessoa, deixe só um cadastro (arquive o outro) para a jornada não se dividir.`,acao:"cadastro"});
+      titulo:`Possível cadastro duplicado: ${dup[p.id].map(x=>x.p.nome+(x.p.arquivada?" (arquivada)":"")).join(", ")}`,
+      porque:`Mesmo ${[...new Set(dup[p.id].map(x=>x.por))].join(" / ")}. Se for a mesma pessoa, continue no cadastro antigo (${dup[p.id].some(x=>x.p.arquivada)?"reative-o e ":""}arquive o novo) para o histórico não se dividir.`,acao:"cadastro"});
     // 8) cadastro incompleto
     const falta=[!p.telefone&&"telefone", !p.medico_responsavel_id&&"médico responsável", !p.consentimento_em&&"consentimento LGPD"].filter(Boolean);
     if(falta.length) add({tipo:"cadastro",sev:"info",chave:"cadastro|"+falta.join(","),titulo:`Cadastro sem ${falta.join(" e ")}`,
@@ -222,7 +222,7 @@ function semana(pacs, cx, tratados, ini, n){
   const dia=(d)=> d<h ? (ini<=h ? "atrasado" : null) : (d>=ini && d<=fim ? d : null);
   const byId={}; pacs.forEach(p=>byId[p.id]=p);
   pacs.forEach(p=>{
-    if(p.etapa==="gestante" || p.arquivada || ehAntiga(p,cx,tratados)) return; const t=calcTrilha(p,cx);
+    if(p.etapa==="gestante" || fora(p,cx) || ehAntiga(p,cx,tratados)) return; const t=calcTrilha(p,cx);
     const prep=preparoDe(p,cx), faltaTx=prep.falta.length?" · ⚠ falta: "+prep.falta.map(r=>r.item).join(", "):"", fora=p.de_fora?" · 🚌 de fora":"";
     (cx.ags||[]).filter(a=>mesmaPac(a,p) && a.data>=h && !["cancelado","faltou","realizado"].includes(a.status)).forEach(a=>{
       if(a.data>=ini && a.data<=fim) it.push({dia:a.data,ord:a.hora||"",ic:"📅",cls:prep.falta.length?"bad":"agenda",p,titulo:`${(a.hora||"").slice(0,5)} ${a.tipo||"Atendimento"}`.trim(),sub:`${a.profissional||""}${a.status==="confirmado"?" · confirmado":" · confirmar presença"}${faltaTx}${fora}`});
@@ -276,18 +276,21 @@ function ultimoMov(p, cx){ const ds=[];
   (cx.tratados||[]).forEach(r=>{ if(r.paciente_id===p.id && r.chave!=="triagem") ds.push(String(r.criado_em||"").slice(0,10)); });
   const v=ds.filter(Boolean).sort().pop()||null;
   return v || (p.criado_em ? String(p.criado_em).slice(0,10) : null); }
-function ehAntiga(p, cx, tratados){ const h=hojeStr(); if(p.arquivada || p.etapa==="gestante") return false;
+// arquivada que voltou: teve movimento (Agenda, Forms, trilha…) depois de ser arquivada → volta sozinha para a jornada
+function voltou(p, cx){ if(!p.arquivada) return false; const u=ultimoMov(p,cx), a=String(p.arquivada_em||"").slice(0,10); return !!(u && a && u>a); }
+const fora=(p,cx)=> p.arquivada && !voltou(p,cx);
+function ehAntiga(p, cx, tratados){ const h=hojeStr(); if(fora(p,cx) || p.etapa==="gestante") return false;
   if((tratados||cx.tratados||[]).some(d=>d.paciente_id===p.id && d.chave==="triagem" && d.ate && d.ate>h)) return false; // "manter" vale 6 meses
   const u=ultimoMov(p,cx); return !!u && diasEntre(u,h)>=DIAS_ANTIGA; }
 // pacientes que entram na jornada (avisos, plano, panorama) e as que vão para revisão
 function separar(pacs, cx, tratados){ const ativas=[], revisar=[], arquivadas=[];
-  pacs.forEach(p=>{ if(p.arquivada) arquivadas.push(p); else if(ehAntiga(p,cx,tratados)) revisar.push({p,ult:ultimoMov(p,cx)}); else ativas.push(p); });
+  pacs.forEach(p=>{ if(fora(p,cx)) arquivadas.push(p); else if(ehAntiga(p,cx,tratados)) revisar.push({p,ult:ultimoMov(p,cx)}); else ativas.push(p); });
   revisar.sort((a,b)=>String(a.ult||"").localeCompare(String(b.ult||"")));
   return {ativas, revisar, arquivadas}; }
 /* ===== CADASTROS DUPLICADOS (mesmo nome ou mesmo telefone) ===== */
 const telN=(t)=>{ const d=String(t||"").replace(/\D/g,""); return d.length>=8 ? d.slice(-8) : ""; };
 function duplicados(pacs){ const n={}, t={}, out={};
-  pacs.forEach(p=>{ if(p.arquivada) return; const a=norm(p.nome); if(a) (n[a]=n[a]||[]).push(p); const b=telN(p.telefone); if(b) (t[b]=t[b]||[]).push(p); });
+  pacs.forEach(p=>{ const a=norm(p.nome); if(a) (n[a]=n[a]||[]).push(p); const b=telN(p.telefone); if(b) (t[b]=t[b]||[]).push(p); });
   const marca=(g,por)=>{ if(g.length<2) return; g.forEach(p=>{ (out[p.id]=out[p.id]||[]); g.forEach(o=>{ if(o.id===p.id) return; const j=out[p.id].find(x=>x.p.id===o.id); if(!j) out[p.id].push({p:o,por}); else if(j.por!==por) j.por="nome e telefone"; }); }); };
   Object.values(n).forEach(g=>marca(g,"nome")); Object.values(t).forEach(g=>marca(g,"telefone"));
   return out; }
@@ -298,12 +301,12 @@ function estoqueAlertas(pacs, cx){ const h=hojeStr(), fim=addD(h,14), ets=cx.eta
   if(!(cx.insumos||[]).length) return out;
   const qtd={}; (cx.lotes||[]).forEach(l=>{ if(l.validade && l.validade<h) return; qtd[l.insumo_id]=(qtd[l.insumo_id]||0)+Number(l.quantidade||0); });
   const marc={}; // etapa -> [{p,data}]
-  pacs.forEach(p=>{ if(p.etapa==="gestante"||p.arquivada) return; const t=calcTrilha(p,cx);
+  pacs.forEach(p=>{ if(p.etapa==="gestante"||fora(p,cx)) return; const t=calcTrilha(p,cx);
     ets.forEach(e=>{ const c=t.cel[e.id]; if(c && c.st==="agendado" && c.data>=h && c.data<=fim) (marc[e.id]=marc[e.id]||[]).push({p,data:c.data}); }); });
   (cx.insumos||[]).forEach(i=>{ const e=etapaDe(i.nome,ets); if(!e || e===ets[0] || !marc[e.id]) return;
     const pre=marc[e.id].sort((a,b)=>a.data.localeCompare(b.data)), tem=qtd[i.id]||0, min=i.estoque_ideal&&i.vermelho_pct?Math.ceil(i.estoque_ideal*i.vermelho_pct/100):0;
     if(tem < pre.length) out.push({sev:"bad",insumo:i,etapa:e,tem,precisa:pre.length,pacs:pre,titulo:`${i.nome}: ${tem} ${i.unidade||"un"} em estoque para ${pre.length} ${e.nome} marcado(s) até ${dd(fim)}`,porque:`Primeira: ${pre[0].p.nome} em ${dd(pre[0].data)}. Compre/reponha antes.`});
     else if(min && tem-pre.length < min) out.push({sev:"warn",insumo:i,etapa:e,tem,precisa:pre.length,pacs:pre,titulo:`${i.nome}: depois dos ${pre.length} ${e.nome} marcados sobra ${tem-pre.length} ${i.unidade||"un"} (abaixo do mínimo)`,porque:"Já dá para programar a reposição."}); });
   return out; }
-window.JORNADA={ semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
+window.JORNADA={ voltou, semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
 })();

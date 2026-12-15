@@ -222,7 +222,7 @@ const STATUS_MSG={pendente:"programada",enviada:"enviada",erro:"erro",cancelada:
 
 // regras da trilha e dos avisos: jornada-core.js
 const ACOMP_COLS="id,paciente_id,paciente,proximos_passos,proximo_passo_outro,prazo,situacao,responsavel,data_consulta,criado_em";
-const { TRILHA_PADRAO, norm, etapaDe, mesmaPac, calcTrilha, avisos: calcAvisos, contatosDe, semana: calcSemana, preparoDe, proximaVinda, janelaPreparo, separar, estoqueAlertas, DIAS_ANTIGA } = window.JORNADA;
+const { TRILHA_PADRAO, norm, etapaDe, mesmaPac, calcTrilha, avisos: calcAvisos, contatosDe, semana: calcSemana, preparoDe, proximaVinda, janelaPreparo, separar, estoqueAlertas, DIAS_ANTIGA, voltou } = window.JORNADA;
 const TR_ST={feito:"Feito",agendado:"Agendado",pendente:"Aguardando",atrasado:"Atrasado",a_agendar:"A agendar",nao_se_aplica:"Não se aplica"};
 const TR_IC={feito:"✓",agendado:"📅",pendente:"⏳",atrasado:"!",a_agendar:"＋",nao_se_aplica:"—"};
 const stVis=(c)=> !c ? "vazio" : c.atrasado ? "atrasado" : c.st;
@@ -342,8 +342,9 @@ function App(){
 
   const filtroOk=(p)=> (!busca || norm(p.nome).includes(norm(busca))) && (!fProf || p.medico_responsavel_id===fProf);
   // arquivadas ficam fora de tudo (só aparecem em Lista › arquivadas)
-  const visiveis=pacs.filter(p=> !p.arquivada && filtroOk(p));
-  const arquivadas=pacs.filter(p=> p.arquivada && filtroOk(p));
+  const cxTrilha={etapas,trilha,real,ags,acomp,acompTodos,pends,preparo,tratados,insumos,lotes};
+  const visiveis=pacs.filter(p=> (!p.arquivada || voltou(p,cxTrilha)) && filtroOk(p));
+  const arquivadas=pacs.filter(p=> p.arquivada && !voltou(p,cxTrilha) && filtroOk(p));
   const pendVenc=pends.filter(x=>x.vencimento && x.vencimento<hojeStr()).length;
 
   async function moverEtapa(p, etapa){
@@ -394,7 +395,6 @@ function App(){
   const selAtual = sel ? (pacs.find(p=>p.id===sel.id)||sel) : null;
 
   // ---- trilha ----
-  const cxTrilha={etapas,trilha,real,ags,acomp,acompTodos,pends,preparo,tratados,insumos,lotes};
   // antigas (6+ meses sem movimento) saem da jornada até alguém revisar: arquivar ou manter
   const sep=loading?{ativas:[],revisar:[],arquivadas:[]}:separar(visiveis,cxTrilha,tratados);
   const naJornada=sep.ativas;
@@ -589,11 +589,12 @@ function App(){
           </tbody></table>
       )}
 
-      {novo && <PacienteForm p={{compartilhada:true,etapa:"primeira_consulta"}} profs={profs} meuProf={meuProf} onClose={()=>setNovo(false)} onSave={salvarPaciente} />}
+      {novo && <PacienteForm p={{compartilhada:true,etapa:"primeira_consulta"}} profs={profs} meuProf={meuProf} onClose={()=>setNovo(false)} onSave={salvarPaciente}
+        existentes={pacs} onAbrirExistente={(p)=>{ setNovo(false); setSel(p); }} />}
       {selAtual && <Drawer p={selAtual} papel={papel} meuProf={meuProf} profs={profs} pends={pendsDe(selAtual.id)} ags={ags} msgs={msgs.filter(m=>m.paciente_id===selAtual.id)} podeClinico={podeClinico(selAtual)} podeEditar={podeEditar}
         onClose={()=>setSel(null)} onSave={salvarPaciente} onAddPend={addPend} onConcluirPend={concluirPend} onMover={moverEtapa} auditar={auditar} uid={uid} reload={load}
         onLembrete={programarLembrete} onCancelarLembrete={cancelarLembrete}
-        trilhaEtapas={etapas} trilhaInfo={calcTrilha(selAtual,cxTrilha)} preparo={preparoDe(selAtual,cxTrilha)} vinda={proximaVinda(selAtual,cxTrilha,calcTrilha(selAtual,cxTrilha))} onPreparo={()=>setPrepPac(selAtual)} onReativar={()=>reativar(selAtual)} onTrilhaCel={(e)=>setCelSel({p:selAtual,e})} onRealizados={(l,rm)=>setReal(x=>[...x.filter(y=>y.id!==rm),...l])} />}
+        trilhaEtapas={etapas} trilhaInfo={calcTrilha(selAtual,cxTrilha)} preparo={preparoDe(selAtual,cxTrilha)} vinda={proximaVinda(selAtual,cxTrilha,calcTrilha(selAtual,cxTrilha))} onPreparo={()=>setPrepPac(selAtual)} onReativar={()=>reativar(selAtual)} voltouP={voltou(selAtual,cxTrilha)} onTrilhaCel={(e)=>setCelSel({p:selAtual,e})} onRealizados={(l,rm)=>setReal(x=>[...x.filter(y=>y.id!==rm),...l])} />}
       {celSel && <TrilhaModal p={celSel.p} e={celSel.e} c={calcTrilha(celSel.p,cxTrilha).cel[celSel.e.id]} podeEditar={podeEditar}
         onClose={()=>setCelSel(null)} onSave={(f)=>salvarCelula(celSel.p,celSel.e,f)} onLimpar={()=>limparCelula(celSel.p,celSel.e)} onAbrir={()=>{ const p=celSel.p; setCelSel(null); setSel(p); }} />}
       {condutaAviso && <CondutaModal a={condutaAviso} etapas={etapas} onClose={()=>setCondutaAviso(null)}
@@ -612,7 +613,7 @@ function App(){
   );
 }
 
-function PacienteForm({ p, profs, meuProf, onClose, onSave }){
+function PacienteForm({ p, profs, meuProf, onClose, onSave, existentes, onAbrirExistente }){
   const [f,setF]=useState({ id:p.id, nome:p.nome||"", nascimento:p.nascimento||"", telefone:p.telefone||"", email:p.email||"",
     medico_responsavel_id:p.medico_responsavel_id||(meuProf?meuProf.id:""), compartilhada:p.compartilhada!==false, etapa:p.etapa||"primeira_consulta",
     consentiu:!!p.consentimento_em, consentimento_em:p.consentimento_em||null, obs_adm:p.obs_adm||"", cidade:p.cidade||"", de_fora:!!p.de_fora });
@@ -625,6 +626,13 @@ function PacienteForm({ p, profs, meuProf, onClose, onSave }){
         {err && <div className="lock" style={{background:"var(--bad-bg)",color:"var(--bad)"}}>{err}</div>}
         <div className="card"><div className="grid">
           <div className="field full"><label>Nome completo</label><input value={f.nome} onChange={e=>set("nome",e.target.value)} /></div>
+          {!f.id && (()=>{ // paciente que volta: continua na ficha dela, não cria outra
+            const n=norm(f.nome), t=String(f.telefone||"").replace(/\D/g,"").slice(-8);
+            const ach=(existentes||[]).filter(x=> (n.length>=5 && (norm(x.nome)===n || (n.split(" ").length>=2 && norm(x.nome).startsWith(n)))) || (t.length===8 && String(x.telefone||"").replace(/\D/g,"").slice(-8)===t)).slice(0,5);
+            return ach.length>0 && <div className="field full"><div className="lock" style={{background:"var(--blue-bg)",color:"var(--blue)"}}>
+              <b>Já existe cadastro parecido.</b> Se for a mesma paciente voltando, abra a ficha dela e continue de onde parou — o histórico fica junto.
+              {ach.map(x=><div key={x.id} style={{display:"flex",gap:8,alignItems:"center",marginTop:6}}><span style={{flex:1}}>{x.nome}{x.telefone?" · "+x.telefone:""}{x.arquivada?" · arquivada":""}</span>
+                <button className="btn btn-primary btn-sm" onClick={()=>onAbrirExistente(x)}>Abrir ficha</button></div>)}</div></div>; })()}
           <div className="field"><label>Nascimento</label><input type="date" value={f.nascimento} onChange={e=>set("nascimento",e.target.value)} /></div>
           <div className="field"><label>Telefone (WhatsApp)</label><input value={f.telefone} onChange={e=>set("telefone",e.target.value)} placeholder="71 9…" /></div>
           <div className="field full"><label>E-mail</label><input value={f.email} onChange={e=>set("email",e.target.value)} /></div>
@@ -642,7 +650,7 @@ function PacienteForm({ p, profs, meuProf, onClose, onSave }){
   );
 }
 
-function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeEditar, onClose, onSave, onAddPend, onConcluirPend, onMover, auditar, uid, reload, onLembrete, onCancelarLembrete, trilhaEtapas, trilhaInfo, onTrilhaCel, onRealizados, preparo, vinda, onPreparo, onReativar }){
+function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeEditar, onClose, onSave, onAddPend, onConcluirPend, onMover, auditar, uid, reload, onLembrete, onCancelarLembrete, trilhaEtapas, trilhaInfo, onTrilhaCel, onRealizados, preparo, vinda, onPreparo, onReativar, voltouP }){
   const [lem,setLem]=useState(null); // pendência para lembrar
   const [tab,setTab]=useState("historico"); const [editar,setEditar]=useState(false);
   const [registrando,setRegistrando]=useState(false);
@@ -747,7 +755,7 @@ function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeE
           </div>
         </>)}
 
-        {p.arquivada && <div className="note rev-ban"><span>🗂 Paciente <b>arquivada</b>{p.arquivada_em?` em ${fmtD(String(p.arquivada_em).slice(0,10))}`:""}{p.arquivada_motivo?` · ${p.arquivada_motivo}`:""}. Fica fora do panorama e dos avisos.</span>{podeEditar && <button className="btn btn-primary btn-sm" onClick={onReativar}>Reativar</button>}</div>}
+        {p.arquivada && <div className="note rev-ban"><span>🗂 Paciente <b>arquivada</b>{p.arquivada_em?` em ${fmtD(String(p.arquivada_em).slice(0,10))}`:""}{p.arquivada_motivo?` · ${p.arquivada_motivo}`:""}. {voltouP?"Ela voltou (há movimento novo depois do arquivamento) e já está de novo no panorama — clique em Reativar para tirar a marca.":"Fica fora do panorama e dos avisos."}</span>{podeEditar && <button className="btn btn-primary btn-sm" onClick={onReativar}>Reativar</button>}</div>}
         {tab==="historico" && <TrilhaStepper etapas={trilhaEtapas} t={trilhaInfo} onCel={onTrilhaCel} />}
         {tab==="historico" && preparo && <PreparoResumo p={p} prep={preparo} vinda={vinda} onAbrir={onPreparo} />}
         {tab==="historico" && <Historico p={p} agsPac={hist} msgs={msgs} profNome={profNome} papel={papel} profs={profs} podeEditar={podeEditar} registrando={registrando} setRegistrando={setRegistrando} onMover={onMover} onRealizados={onRealizados} />}
