@@ -594,7 +594,7 @@ function App(){
       {selAtual && <Drawer p={selAtual} papel={papel} meuProf={meuProf} profs={profs} pends={pendsDe(selAtual.id)} ags={ags} msgs={msgs.filter(m=>m.paciente_id===selAtual.id)} podeClinico={podeClinico(selAtual)} podeEditar={podeEditar}
         onClose={()=>setSel(null)} onSave={salvarPaciente} onAddPend={addPend} onConcluirPend={concluirPend} onMover={moverEtapa} auditar={auditar} uid={uid} reload={load}
         onLembrete={programarLembrete} onCancelarLembrete={cancelarLembrete}
-        trilhaEtapas={etapas} trilhaInfo={calcTrilha(selAtual,cxTrilha)} preparo={preparoDe(selAtual,cxTrilha)} vinda={proximaVinda(selAtual,cxTrilha,calcTrilha(selAtual,cxTrilha))} onPreparo={()=>setPrepPac(selAtual)} onReativar={()=>reativar(selAtual)} voltouP={voltou(selAtual,cxTrilha)} onTrilhaCel={(e)=>setCelSel({p:selAtual,e})} onRealizados={(l,rm)=>setReal(x=>[...x.filter(y=>y.id!==rm),...l])} />}
+        trilhaEtapas={etapas} trilhaInfo={calcTrilha(selAtual,cxTrilha)} preparo={preparoDe(selAtual,cxTrilha)} vinda={proximaVinda(selAtual,cxTrilha,calcTrilha(selAtual,cxTrilha))} onPreparo={()=>setPrepPac(selAtual)} onReativar={()=>reativar(selAtual)} voltouP={voltou(selAtual,cxTrilha)} onArquivar={(m)=>arquivar([selAtual],m)} onTrilhaCel={(e)=>setCelSel({p:selAtual,e})} onRealizados={(l,rm)=>setReal(x=>[...x.filter(y=>y.id!==rm),...l])} />}
       {celSel && <TrilhaModal p={celSel.p} e={celSel.e} c={calcTrilha(celSel.p,cxTrilha).cel[celSel.e.id]} podeEditar={podeEditar}
         onClose={()=>setCelSel(null)} onSave={(f)=>salvarCelula(celSel.p,celSel.e,f)} onLimpar={()=>limparCelula(celSel.p,celSel.e)} onAbrir={()=>{ const p=celSel.p; setCelSel(null); setSel(p); }} />}
       {condutaAviso && <CondutaModal a={condutaAviso} etapas={etapas} onClose={()=>setCondutaAviso(null)}
@@ -650,7 +650,7 @@ function PacienteForm({ p, profs, meuProf, onClose, onSave, existentes, onAbrirE
   );
 }
 
-function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeEditar, onClose, onSave, onAddPend, onConcluirPend, onMover, auditar, uid, reload, onLembrete, onCancelarLembrete, trilhaEtapas, trilhaInfo, onTrilhaCel, onRealizados, preparo, vinda, onPreparo, onReativar, voltouP }){
+function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeEditar, onClose, onSave, onAddPend, onConcluirPend, onMover, auditar, uid, reload, onLembrete, onCancelarLembrete, trilhaEtapas, trilhaInfo, onTrilhaCel, onRealizados, preparo, vinda, onPreparo, onReativar, voltouP, onArquivar }){
   const [lem,setLem]=useState(null); // pendência para lembrar
   const [tab,setTab]=useState("historico"); const [editar,setEditar]=useState(false);
   const [registrando,setRegistrando]=useState(false);
@@ -703,6 +703,11 @@ function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeE
               {p.obs_adm && <>Obs.: {p.obs_adm}</>}
             </div>
             {podeEditar && <button className="btn btn-ghost btn-sm" style={{marginTop:10}} onClick={()=>setEditar(true)}>Editar cadastro</button>}
+            {podeEditar && !p.arquivada && <button className="btn btn-ghost btn-sm" style={{marginTop:10,marginLeft:6}} onClick={async()=>{
+              const fut=hist.filter(a=>a.data>=hojeStr() && !["cancelado","faltou","realizado"].includes(a.status)).sort((x,y)=>x.data.localeCompare(y.data))[0];
+              if(fut){ alert(p.nome+" tem horário marcado em "+fmtD(fut.data)+" ("+(fut.tipo||"atendimento")+").\nCancele esse horário na Agenda antes de arquivar — com horário marcado ela continua no panorama."); return; }
+              const m=window.prompt("Arquivar "+p.nome+"?\nSai do panorama, dos avisos e da lista (o cadastro fica guardado em Lista › Arquivadas).\n\nMotivo:","Cadastro de teste");
+              if(m===null) return; const e=await onArquivar(m||"Arquivada pela ficha"); if(e) alert(e); else onClose(); }}>🗂 Arquivar</button>}
           </div>
           <div className="card"><h3>Pendências abertas</h3>
             {pends.length===0 ? <div className="empty" style={{padding:8}}>Nenhuma.</div> : pends.map(x=>{ const d=dias(x.vencimento); return (
