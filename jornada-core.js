@@ -274,6 +274,7 @@ function ultimoMov(p, cx){ const ds=[];
   (cx.trilha||[]).forEach(r=>{ if(r.paciente_id===p.id) ds.push(r.data, String(r.atualizado_em||"").slice(0,10)); });
   (cx.preparo||[]).forEach(r=>{ if(r.paciente_id===p.id && r.origem==="Plataforma") ds.push(String(r.atualizado_em||"").slice(0,10)); });
   (cx.tratados||[]).forEach(r=>{ if(r.paciente_id===p.id && r.chave!=="triagem") ds.push(String(r.criado_em||"").slice(0,10)); });
+  (cx.notas||[]).forEach(r=>{ if(r.paciente_id===p.id) ds.push(String(r.criado_em||"").slice(0,10)); });
   const v=ds.filter(Boolean).sort().pop()||null;
   return v || (p.criado_em ? String(p.criado_em).slice(0,10) : null); }
 // arquivada que voltou: teve movimento (Agenda, Forms, trilha…) depois de ser arquivada → volta sozinha para a jornada
@@ -308,5 +309,5 @@ function estoqueAlertas(pacs, cx){ const h=hojeStr(), fim=addD(h,14), ets=cx.eta
     if(tem < pre.length) out.push({sev:"bad",insumo:i,etapa:e,tem,precisa:pre.length,pacs:pre,titulo:`${i.nome}: ${tem} ${i.unidade||"un"} em estoque para ${pre.length} ${e.nome} marcado(s) até ${dd(fim)}`,porque:`Primeira: ${pre[0].p.nome} em ${dd(pre[0].data)}. Compre/reponha antes.`});
     else if(min && tem-pre.length < min) out.push({sev:"warn",insumo:i,etapa:e,tem,precisa:pre.length,pacs:pre,titulo:`${i.nome}: depois dos ${pre.length} ${e.nome} marcados sobra ${tem-pre.length} ${i.unidade||"un"} (abaixo do mínimo)`,porque:"Já dá para programar a reposição."}); });
   return out; }
-window.JORNADA={ voltou, semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
+window.JORNADA={ ultimaNota:(p,cx)=>(cx.notas||[]).filter(n=>n.paciente_id===p.id).sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em)))[0]||null, voltou, semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
 })();
