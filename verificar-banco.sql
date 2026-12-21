@@ -3,7 +3,7 @@
 -- Só LÊ, não muda nada. Rode no SQL Editor do projeto da Aloimune.
 -- Resultado: "✓ Tudo certo" ou uma linha para cada coisa que falta,
 -- dizendo qual arquivo .sql do projeto cria aquilo.
--- Gerado a partir do código das telas (40 tabelas, 309 colunas).
+-- Gerado a partir do código das telas (41 tabelas, 317 colunas).
 -- ==========================================================================
 with esperado(tabela, coluna) as (values
   ('agendamentos','confirmacao_enviada_em'),
@@ -177,6 +177,14 @@ with esperado(tabela, coluna) as (values
   ('clinica_pendencias','status'),
   ('clinica_pendencias','tipo'),
   ('clinica_pendencias','vencimento'),
+  ('clinica_notas','autor'),
+  ('clinica_notas','criado_em'),
+  ('clinica_notas','criado_por'),
+  ('clinica_notas','id'),
+  ('clinica_notas','paciente_id'),
+  ('clinica_notas','texto'),
+  ('clinica_preparo','resultado'),
+  ('clinica_preparo','resultado_data'),
   ('clinica_preparo','atualizado_em'),
   ('clinica_preparo','atualizado_por'),
   ('clinica_preparo','chave'),
@@ -317,6 +325,7 @@ with esperado(tabela, coluna) as (values
   ('registros_ponto','tipo')
 ),
 origem(tabela, arquivo) as (values
+  ('clinica_notas','instalar-atualizacoes.sql'),
   ('agendamentos','telas'),
   ('atendimentos','telas'),
   ('clinica_acompanhamento_responsaveis','instalar-atualizacoes.sql'),
@@ -375,7 +384,7 @@ faltas as (
   union all
   -- funções usadas pelas regras de acesso e pela auditoria
   select 3, 'Falta a função', f.nome, 'criada nos SQLs da plataforma'
-    from (values ('clinica_papel_atual'), ('clinica_tg_auditar'), ('acomp_papel'), ('acomp_nome'), ('acomp_receber_forms'), ('acomp_vincular_paciente'), ('acomp_sync_pendencias'), ('acomp_etapa_sugerida'), ('acomp_norm'), ('acomp_tel')) f(nome)
+    from (values ('clinica_papel_atual'), ('clinica_tg_auditar'), ('acomp_papel'), ('acomp_nome'), ('acomp_receber_forms'), ('acomp_vincular_paciente'), ('acomp_sync_pendencias'), ('acomp_etapa_sugerida'), ('acomp_norm'), ('acomp_tel'), ('preparo_buscar'), ('preparo_itens'), ('preparo_marcar'), ('preparo_resultado'), ('preparo_cidade'), ('equipe_nota'), ('equipe_notas')) f(nome)
    where not exists (select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=f.nome)
   union all
   -- gatilhos que ligam o Forms à jornada e mantêm a auditoria

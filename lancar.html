@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lançar · Aloimune</title>
+<meta name="theme-color" content="#0E7C7B" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<!-- LANÇAMENTOS DA EQUIPE: a equipe busca a paciente e lança o que está acontecendo
+     (nota, o que falta / já foi feito, exames com resultado). A coordenadora vê tudo
+     em Pacientes (panorama, avisos e ficha). Banco: lancar-equipe.sql. -->
+<script>
+  const SUPABASE_URL = "https://lnzvkfbcpnfmfvbdafab.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuenZrZmJjcG5mbWZ2YmRhZmFiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk0ODg2OTgsImV4cCI6MjA5NTA2NDY5OH0.EE1PF8moQPawVpsrM87iKa8IrD2yJ6tYKb0zAl17tbg";
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+<script src="supabase-pt.js"></script>
+<style>
+  :root{ --primary:#0E7C7B; --primary-ink:#0A5554; --ink:#12212B; --muted:#5E6E78; --line:#E2E8EC; --bg:#F4F7F8; --card:#fff;
+    --ok:#1E7F5C; --ok-bg:#E3F4EC; --warn:#B26B00; --warn-bg:#FAEED4; --bad:#C0392B; --bad-bg:#FBE5E2; --blue:#2F6DB5; --blue-bg:#E6EFF9; }
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:15px}
+  .wrap{max-width:720px;margin:0 auto;padding:16px 16px 60px}
+  h1{font-family:"Space Grotesk";font-size:22px;margin:0} h2{font-family:"Space Grotesk";font-size:19px;margin:0}
+  .top{display:flex;align-items:center;gap:10px;margin-bottom:14px} .top .s{font-size:12.5px;color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h3{margin:0 0 10px;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  input,textarea,select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);width:100%}
+  textarea{min-height:70px;resize:vertical}
+  .btn{font:inherit;font-weight:600;border-radius:10px;padding:9px 14px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
+  .btn:disabled{opacity:.55;cursor:default} .btn.p{background:var(--primary);border-color:var(--primary);color:#fff} .btn.sm{padding:5px 10px;font-size:13px}
+  .res{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px 13px;margin-bottom:8px;cursor:pointer;font:inherit;color:inherit}
+  .res b{font-size:15px} .res .m{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .chip{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:#EEF1F3;color:#3B4A55;margin:2px 4px 0 0}
+  .chip.bad{background:var(--bad-bg);color:var(--bad)} .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.blue{background:var(--blue-bg);color:var(--blue)}
+  .chips button.chip{border:none;cursor:pointer;font:inherit;font-size:12px;font-weight:600;padding:5px 10px}
+  .it{display:flex;gap:8px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)} .it:first-child{border-top:none}
+  .it .n{flex:1;min-width:0} .it .o{font-size:11.5px;color:var(--muted)}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:none} .seg button{border:none;background:none;font:inherit;font-size:12px;font-weight:600;padding:5px 9px;cursor:pointer;color:var(--muted)}
+  .seg button.on.falta{background:var(--bad-bg);color:var(--bad)} .seg button.on.ok{background:var(--ok-bg);color:var(--ok)} .seg button.on.na{background:#EEF1F3;color:#3B4A55}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .row > *{flex:1 1 140px}
+  .msg{border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:10px} .msg.err{background:var(--bad-bg);color:var(--bad)} .msg.ok{background:var(--ok-bg);color:var(--ok)}
+  .nota{padding:8px 0;border-top:1px solid var(--line);font-size:14px} .nota:first-child{border-top:none} .nota .o{font-size:11.5px;color:var(--muted)}
+  .login{max-width:360px;margin:40px auto;background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;text-align:center}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px} .pad button{font:inherit;font-weight:700;font-size:22px;padding:14px 0;border-radius:12px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .demo{font-size:12px;font-weight:600;padding:4px 9px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+  @media (max-width:520px){ .it{flex-wrap:wrap} .it .acts{width:100%;display:flex;gap:6px;justify-content:flex-start} }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+const DEMO = /[?&]demo=1/.test(location.search);
+const sb = !DEMO ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const _dl=(d)=>{const x=new Date(d);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,10);};
+const hoje=()=>_dl(new Date());
+const fmtD=(iso)=> iso ? String(iso).slice(8,10)+"/"+String(iso).slice(5,7) : "";
+const quando=(ts)=>{ if(!ts) return ""; const d=new Date(ts); return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); };
+const norm=(s)=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const SUG=["Termo assinado","Exames pré-tratamento","Crossmatch","Resultado do crossmatch","Exame Solution","Espermograma com resultado","Sorologia do parceiro","Exame de imagem","Pagamento","Autorização do convênio"];
+const RAPIDAS=["Ligou e confirmou a vinda","Não atendeu — tentar de novo","Remarcou","Trouxe documento / exame","Pagamento feito","Aguardando resultado"];
+const ST={falta:"Falta",ok:"Feito",nao_se_aplica:"N/A"};
+const MSG_SQL="O banco ainda não está pronto para os lançamentos. Peça para rodar o arquivo instalar-atualizacoes.sql no Supabase (projeto da Aloimune).";
+const erroTxt=(e)=> !e ? null : /does not exist|schema cache|Could not find the function/i.test(e.message||"") ? MSG_SQL : (e.message||String(e));
+
+/* ---- acesso ao banco (funções seguras do lancar-equipe.sql) / demonstração ---- */
+const D={ pacs:[{id:"a",nome:"Larissa de Jesus Santos",telefone:"71 98888-1234",cidade:null,de_fora:false,proxima:_dl(Date.now()+5*864e5),proxima_oque:"Crossmatch"},
+               {id:"b",nome:"Larissa Bianca Chazanas",telefone:"75 99999-0000",cidade:"Feira de Santana",de_fora:true,proxima:null,proxima_oque:null}],
+  prep:[{pid:"a",chave:"termo assinado",item:"Termo assinado",status:"falta",origem:"Forms 04/12 · Joana",atualizado_em:new Date().toISOString()}], notas:[] };
+const api = sb ? {
+  async buscar(q){ const r=await sb.rpc("preparo_buscar",{q}); return [r.data||[], erroTxt(r.error)]; },
+  async itens(id){ const r=await sb.rpc("preparo_itens",{p_paciente:id}); return [r.data||[], erroTxt(r.error)]; },
+  async notas(id){ const r=await sb.rpc("equipe_notas",{p_paciente:id}); return [r.data||[], erroTxt(r.error)]; },
+  async nota(id,texto,autor){ const r=await sb.rpc("equipe_nota",{p_paciente:id,p_texto:texto,p_autor:autor}); return erroTxt(r.error); },
+  async marcar(id,item,st){ const r=await sb.rpc("preparo_marcar",{p_paciente:id,p_item:item,p_status:st}); return erroTxt(r.error); },
+  async resultado(id,item,res,data){ const r=await sb.rpc("preparo_resultado",{p_paciente:id,p_item:item,p_resultado:res||null,p_data:data||null}); return erroTxt(r.error); },
+  async cidade(id,c,f){ const r=await sb.rpc("preparo_cidade",{p_paciente:id,p_cidade:c,p_de_fora:f}); return erroTxt(r.error); },
+} : {
+  async buscar(q){ const n=norm(q), d=q.replace(/\D/g,""); return [D.pacs.filter(p=>(n.length>=2&&norm(p.nome).includes(n))||(d.length>=4&&p.telefone.replace(/\D/g,"").includes(d))).map(p=>{ const u=D.notas.filter(x=>x.pid===p.id)[0];
+    return {...p,faltam:D.prep.filter(x=>x.pid===p.id&&x.status==="falta").length,ultima_nota:u&&u.texto,ultima_nota_em:u&&u.criado_em}; }), null]; },
+  async itens(id){ return [D.prep.filter(x=>x.pid===id), null]; },
+  async notas(id){ return [D.notas.filter(x=>x.pid===id), null]; },
+  async nota(id,texto,autor){ D.notas.unshift({id:"n"+Date.now(),pid:id,texto,autor,criado_em:new Date().toISOString()}); return null; },
+  async marcar(id,item,st){ const ch=norm(item); D.prep=D.prep.filter(x=>!(x.pid===id&&x.chave===ch)); if(st!=="remover") D.prep.push({pid:id,chave:ch,item:item.trim(),status:st,origem:"Link da equipe",atualizado_em:new Date().toISOString()}); return null; },
+  async resultado(id,item,res,data){ const ch=norm(item), a=D.prep.find(x=>x.pid===id&&x.chave===ch); D.prep=D.prep.filter(x=>x!==a);
+    D.prep.push({...(a||{pid:id,chave:ch,item:item.trim(),status:"falta"}),status:res?"ok":(a?a.status:"falta"),resultado:res||null,resultado_data:data||null,origem:"Link da equipe",atualizado_em:new Date().toISOString()}); return null; },
+  async cidade(id,c,f){ const p=D.pacs.find(x=>x.id===id); p.cidade=c; p.de_fora=f; return null; },
+};
+
+function Login(){
+  const [cod,setCod]=useState(""); const [modo,setModo]=useState("codigo"); const [email,setEmail]=useState(""); const [senha,setSenha]=useState(""); const [err,setErr]=useState(""); const [busy,setBusy]=useState(false);
+  async function entrar(e,p){ setBusy(true); setErr(""); const {error}=await sb.auth.signInWithPassword({email:e,password:p}); setBusy(false); if(error){ setErr(modo==="codigo"?"Código incorreto.":"E-mail ou senha incorretos."); setCod(""); } }
+  return <div className="login">
+    <img src="icon-192.png" alt="" style={{width:56,height:56,borderRadius:14}} />
+    <h2 style={{marginTop:8}}>Lançar · equipe</h2>
+    {err && <div className="msg err" style={{marginTop:10}}>{err}</div>}
+    {modo==="codigo" ? <>
+      <p style={{color:"var(--muted)",fontSize:14}}>Digite seu código de 6 números.</p>
+      <div style={{fontFamily:"Space Grotesk",fontWeight:700,fontSize:32,letterSpacing:12,minHeight:40}}>{"•".repeat(cod.length)}</div>
+      <div className="pad">{[1,2,3,4,5,6,7,8,9].map(n=><button key={n} onClick={()=>setCod(c=>(c+n).slice(0,6))}>{n}</button>)}
+        <button onClick={()=>setCod("")}>↺</button><button onClick={()=>setCod(c=>(c+"0").slice(0,6))}>0</button>
+        <button disabled={busy||cod.length<6} style={{background:"var(--primary)",color:"#fff",border:"none"}} onClick={()=>entrar("f"+cod+"@clinica.local",cod)}>OK</button></div>
+      <button className="btn sm" style={{marginTop:16,border:"none",color:"var(--muted)"}} onClick={()=>{setModo("email");setErr("");}}>entrar com e-mail e senha</button></> : <>
+      <div style={{textAlign:"left",marginTop:12}}><label style={{fontSize:13,fontWeight:600}}>E-mail</label><input value={email} onChange={e=>setEmail(e.target.value)} type="email" />
+        <label style={{fontSize:13,fontWeight:600,display:"block",marginTop:8}}>Senha</label><input value={senha} onChange={e=>setSenha(e.target.value)} type="password" onKeyDown={e=>e.key==="Enter"&&entrar(email,senha)} /></div>
+      <button className="btn p" style={{width:"100%",marginTop:12}} disabled={busy} onClick={()=>entrar(email,senha)}>{busy?"Entrando…":"Entrar"}</button>
+      <button className="btn sm" style={{marginTop:12,border:"none",color:"var(--primary)"}} onClick={()=>{setModo("codigo");setErr("");}}>entrar com código</button></>}
+  </div>;
+}
+
+function App(){
+  const [sess,setSess]=useState(DEMO?{demo:true}:undefined);
+  useEffect(()=>{ if(!sb) return; sb.auth.getSession().then(({data})=>setSess(data.session||null)); const {data:s}=sb.auth.onAuthStateChange((_e,x)=>setSess(x||null)); return ()=>s.subscription.unsubscribe(); },[]);
+  const [autor,setAutor]=useState(()=>{ try{ return localStorage.getItem("lancar_autor")||""; }catch(_){ return ""; } });
+  useEffect(()=>{ try{ localStorage.setItem("lancar_autor",autor); }catch(_){} },[autor]);
+  const [q,setQ]=useState(""); const [lista,setLista]=useState([]); const [sel,setSel]=useState(null); const [err,setErr]=useState("");
+  useEffect(()=>{ if(!sess) return; const t=setTimeout(async()=>{ if(q.trim().length<2){ setLista([]); return; } const [l,e]=await api.buscar(q.trim()); setLista(l); setErr(e||""); },250); return ()=>clearTimeout(t); },[q,sess]);
+  if(sess===undefined) return <div className="wrap">Carregando…</div>;
+  if(!sess) return <div className="wrap"><Login /></div>;
+  return <div className="wrap">
+    <div className="top"><img src="icon-192.png" alt="" style={{width:34,height:34,borderRadius:9}} />
+      <div style={{flex:1}}><h1>Lançar</h1><div className="s">O que está acontecendo com cada paciente — a coordenação vê tudo no panorama.</div></div>
+      {DEMO ? <span className="demo">demonstração</span> : <button className="btn sm" onClick={()=>sb.auth.signOut()}>Sair</button>}</div>
+    {!autor.trim() && <div className="card" style={{borderColor:"#F0DDB0"}}><h3>Seu nome</h3><input value={autor} onChange={e=>setAutor(e.target.value)} placeholder="Como você quer aparecer nos lançamentos (ex.: Joana)" /></div>}
+    {sel ? <Paciente p={sel} autor={autor} onVoltar={()=>{ setSel(null); if(q.trim().length>=2) api.buscar(q.trim()).then(([l])=>setLista(l)); }} /> : <>
+      <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔎 Buscar paciente pelo nome ou telefone" autoFocus style={{fontSize:16,padding:"12px 14px",marginBottom:12}} />
+      {err && <div className="msg err">{err}</div>}
+      {q.trim().length>=2 && lista.length===0 && !err && <div style={{color:"var(--muted)",fontSize:14}}>Nenhuma paciente encontrada. Se ela é nova, peça para a recepção cadastrar.</div>}
+      {lista.map(p=><button key={p.id} className="res" onClick={()=>setSel(p)}>
+        <b>{p.nome}</b>
+        <div className="m">{p.telefone||"sem telefone"}{p.proxima?` · vem ${fmtD(p.proxima)} (${p.proxima_oque})`:" · sem data marcada"}</div>
+        <div>{p.faltam>0 && <span className="chip bad">⚠ {p.faltam} faltando</span>}{p.de_fora && <span className="chip blue">🚌 {p.cidade||"de fora"}</span>}</div>
+        {p.ultima_nota && <div className="m" style={{marginTop:4}}>Último lançamento ({quando(p.ultima_nota_em)}): {p.ultima_nota}</div>}
+      </button>)}
+      {q.trim().length<2 && <div style={{color:"var(--muted)",fontSize:14}}>Digite ao menos 2 letras do nome ou 4 números do telefone.</div>}
+    </>}
+  </div>;
+}
+
+function Paciente({ p, autor, onVoltar }){
+  const [itens,setItens]=useState(null); const [notas,setNotas]=useState([]); const [err,setErr]=useState(""); const [ok,setOk]=useState(""); const [busy,setBusy]=useState(false);
+  const [txt,setTxt]=useState(""); const [novo,setNovo]=useState(""); const [ex,setEx]=useState({item:"",resultado:"",data:hoje()}); const [ed,setEd]=useState(null);
+  const [cid,setCid]=useState({c:p.cidade||"",f:!!p.de_fora});
+  async function carregar(){ const [[i,e1],[n,e2]]=await Promise.all([api.itens(p.id),api.notas(p.id)]); setItens(i); setNotas(n); setErr(e1||e2||""); }
+  useEffect(()=>{ carregar(); },[p.id]);
+  async function run(fn,msg){ setBusy(true); setErr(""); setOk(""); const e=await fn(); setBusy(false); if(e){ setErr(e); return false; } if(msg){ setOk(msg); setTimeout(()=>setOk(""),2500); } await carregar(); return true; }
+  const ordem={falta:0,ok:1,nao_se_aplica:2};
+  const tem=new Set((itens||[]).map(r=>r.chave));
+  return <>
+    <button className="btn sm" onClick={onVoltar} style={{marginBottom:10}}>← Buscar outra paciente</button>
+    <div className="card"><h2>{p.nome}</h2>
+      <div style={{fontSize:13,color:"var(--muted)",marginTop:3}}>{p.telefone||"sem telefone"}{p.proxima?` · próxima vinda: ${p.proxima_oque} em ${fmtD(p.proxima)}`:" · sem data marcada na Agenda"}{p.de_fora?` · vem de ${p.cidade||"outra cidade"}`:""}</div></div>
+    {err && <div className="msg err">{err}</div>}{ok && <div className="msg ok">{ok}</div>}
+
+    <div className="card"><h3>📝 O que aconteceu?</h3>
+      <textarea value={txt} onChange={e=>setTxt(e.target.value)} placeholder="Ex.: Ligou, confirmou a vinda dia 10. Vai trazer o termo assinado." />
+      <div className="chips" style={{margin:"6px 0 8px"}}>{RAPIDAS.map(x=><button key={x} className="chip" onClick={()=>setTxt(t=>t?(t+" "+x):x)}>+ {x}</button>)}</div>
+      <button className="btn p" disabled={busy||!txt.trim()} onClick={async()=>{ if(await run(()=>api.nota(p.id,txt.trim(),autor),"Lançado.")) setTxt(""); }}>Lançar</button>
+      {notas.length>0 && <div style={{marginTop:12}}>{notas.map(n=><div key={n.id} className="nota">{n.texto}<div className="o">{quando(n.criado_em)}{n.autor?" · "+n.autor:""}</div></div>)}</div>}
+    </div>
+
+    <div className="card"><h3>🧾 Preparo e exames para a próxima vinda</h3>
+      {itens===null ? <div style={{color:"var(--muted)"}}>Carregando…</div> : itens.length===0 ? <div style={{color:"var(--muted)",fontSize:14}}>Nada lançado ainda.</div> :
+        [...itens].sort((a,b)=>ordem[a.status]-ordem[b.status]||a.item.localeCompare(b.item)).map(r=><div key={r.chave} className="it">
+          <div className="n"><div style={{fontWeight:600,color:r.status==="falta"?"var(--bad)":r.status==="ok"?"var(--ok)":"var(--muted)"}}>{r.status==="falta"?"✗":r.status==="ok"?"✓":"–"} {r.item}</div>
+            {r.resultado && <div style={{fontSize:13.5}}><b>Resultado:</b> {r.resultado}{r.resultado_data?" ("+fmtD(r.resultado_data)+")":""}</div>}
+            <div className="o">{r.origem||""}{r.atualizado_em?" · "+quando(r.atualizado_em):""}</div>
+            {ed && ed.chave===r.chave && <div className="row" style={{marginTop:6}}>
+              <input value={ed.res} onChange={e=>setEd(x=>({...x,res:e.target.value}))} placeholder="Resultado (ex.: negativo, normal…)" autoFocus />
+              <input type="date" value={ed.data} onChange={e=>setEd(x=>({...x,data:e.target.value}))} style={{flex:"0 1 150px"}} />
+              <button className="btn p sm" style={{flex:"0 0 auto"}} disabled={busy} onClick={async()=>{ if(await run(()=>api.resultado(p.id,r.item,ed.res.trim(),ed.data),"Resultado salvo.")) setEd(null); }}>Salvar</button>
+              <button className="btn sm" style={{flex:"0 0 auto"}} onClick={()=>setEd(null)}>Cancelar</button></div>}</div>
+          <div className="acts" style={{display:"flex",gap:6,alignItems:"center"}}>
+            <div className="seg">{[["falta","falta"],["ok","ok"],["nao_se_aplica","na"]].map(([k,c])=><button key={k} disabled={busy} className={c+(r.status===k?" on":"")} onClick={()=>run(()=>api.marcar(p.id,r.item,k))}>{ST[k]}</button>)}</div>
+            <button className="btn sm" disabled={busy} title="Lançar resultado" onClick={()=>setEd({chave:r.chave,res:r.resultado||"",data:r.resultado_data||hoje()})}>Resultado</button>
+            <button className="btn sm" disabled={busy} title="Remover" onClick={()=>{ if(confirm("Remover \""+r.item+"\" do checklist?")) run(()=>api.marcar(p.id,r.item,"remover")); }}>✕</button></div>
+        </div>)}
+      <div style={{fontSize:13,fontWeight:600,margin:"12px 0 6px"}}>Acrescentar o que falta</div>
+      <div className="row"><input value={novo} onChange={e=>setNovo(e.target.value)} placeholder="Escreva o item (ex.: Termo assinado)" onKeyDown={async e=>{ if(e.key==="Enter"&&novo.trim()&&await run(()=>api.marcar(p.id,novo.trim(),"falta"))) setNovo(""); }} />
+        <button className="btn p" style={{flex:"0 0 auto"}} disabled={busy||!novo.trim()} onClick={async()=>{ if(await run(()=>api.marcar(p.id,novo.trim(),"falta"))) setNovo(""); }}>+ Falta</button></div>
+      <div className="chips" style={{marginTop:6}}>{SUG.filter(x=>!tem.has(norm(x))).map(x=><button key={x} className="chip" disabled={busy} onClick={()=>run(()=>api.marcar(p.id,x,"falta"))}>+ {x}</button>)}</div>
+      <div style={{fontSize:13,fontWeight:600,margin:"14px 0 6px"}}>🧪 Lançar exame com resultado</div>
+      <div className="row"><input value={ex.item} onChange={e=>setEx(x=>({...x,item:e.target.value}))} placeholder="Exame (ex.: Espermograma)" list="sug" />
+        <input value={ex.resultado} onChange={e=>setEx(x=>({...x,resultado:e.target.value}))} placeholder="Resultado" />
+        <input type="date" value={ex.data} onChange={e=>setEx(x=>({...x,data:e.target.value}))} style={{flex:"0 1 150px"}} />
+        <button className="btn p" style={{flex:"0 0 auto"}} disabled={busy||!ex.item.trim()} onClick={async()=>{ if(await run(()=>api.resultado(p.id,ex.item.trim(),ex.resultado.trim(),ex.data),"Exame lançado.")) setEx({item:"",resultado:"",data:hoje()}); }}>Salvar</button></div>
+      <datalist id="sug">{SUG.map(x=><option key={x} value={x} />)}</datalist>
+      <div style={{fontSize:12,color:"var(--muted)",marginTop:4}}>Sem resultado ainda? Deixe em branco: o exame fica como "falta" até lançarem o resultado.</div>
+    </div>
+
+    <div className="card"><h3>🚌 Onde mora</h3>
+      <div className="row"><input value={cid.c} onChange={e=>setCid(x=>({...x,c:e.target.value}))} placeholder="Cidade" />
+        <label style={{display:"flex",gap:6,alignItems:"center",fontSize:14,flex:"0 0 auto"}}><input type="checkbox" checked={cid.f} onChange={e=>setCid(x=>({...x,f:e.target.checked}))} style={{width:"auto"}} /> vem de outra cidade</label>
+        <button className="btn sm" style={{flex:"0 0 auto"}} disabled={busy} onClick={()=>run(()=>api.cidade(p.id,cid.c,cid.f),"Salvo.")}>Salvar</button></div>
+      <div style={{fontSize:12,color:"var(--muted)",marginTop:4}}>Quem vem de fora recebe os avisos de preparo 15 dias antes.</div>
+    </div>
+  </>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

@@ -40,7 +40,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-pt.js"></script>
 <script src="datas-comemorativas.js"></script>
-<script src="jornada-core.js?v=4"></script>
+<script src="jornada-core.js?v=5"></script>
 
 <style>
   :root{
@@ -305,7 +305,7 @@ function Home({ onAbrir, papel }){
   const [aba,setAba]=useState("inicio"); // 'inicio' | 'atencao' — hook antes de qualquer return
   useEffect(()=>{ (async()=>{
     try{
-      const [docs, ins, lot, pts, le6, at, col, ag, eqm, pen, dri, dCad, dAj, dPl, jPac, jEt, jTr, jRe, jAc0, jAv, jPp] = await Promise.all([
+      const [docs, ins, lot, pts, le6, at, col, ag, eqm, pen, dri, dCad, dAj, dPl, jPac, jEt, jTr, jRe, jAc0, jAv, jPp, jNt] = await Promise.all([
         sb.from("documentos").select("validade,aviso_dias,obrigatorio,arquivo_url"),
         sb.from("insumos").select("*").eq("ativo",true),
         sb.from("lotes").select("*"),
@@ -328,6 +328,7 @@ function Home({ onAbrir, papel }){
         sb.from("clinica_acompanhamentos").select("id,paciente_id,paciente,proximos_passos,proximo_passo_outro,prazo,situacao,responsavel,data_consulta,criado_em,concluido_em,data_agendada,itens_faltando").eq("ativo",true),
         sb.from("clinica_avisos_tratados").select("paciente_id,chave,ate,acao,criado_em"),
         sb.from("clinica_preparo").select("paciente_id,chave,item,status,origem,atualizado_em"),
+        sb.from("clinica_notas").select("paciente_id,criado_em").order("criado_em",{ascending:false}).limit(3000),
       ]);
       // sem preparo-schema.sql: acompanhamento sem as colunas novas
       const jAc = jAc0.error ? await sb.from("clinica_acompanhamentos").select("id,paciente_id,paciente,proximos_passos,proximo_passo_outro,prazo,situacao,responsavel,data_consulta,criado_em").eq("ativo",true) : jAc0;
@@ -377,7 +378,7 @@ function Home({ onAbrir, papel }){
         const acs=jAc.error?[]:(jAc.data||[]);
         const cx={ etapas: jEt.error||!(jEt.data||[]).length ? J.TRILHA_PADRAO : jEt.data, trilha:jTr.error?[]:(jTr.data||[]), real:jRe.error?[]:(jRe.data||[]),
           ags:ag.data||[], acomp:acs.filter(x=>x.situacao!=="concluido"), acompTodos:acs, pends:(pen&&pen.data)||[],
-          preparo:jPp.error?[]:(jPp.data||[]), tratados:jAv.error?[]:(jAv.data||[]), insumos:ins.error?[]:(ins.data||[]), lotes:lot.error?[]:(lot.data||[]) };
+          preparo:jPp.error?[]:(jPp.data||[]), tratados:jAv.error?[]:(jAv.data||[]), insumos:ins.error?[]:(ins.data||[]), lotes:lot.error?[]:(lot.data||[]), notas:jNt.error?[]:(jNt.data||[]) };
         const sep=J.separar((jPac.data||[]), cx, cx.tratados);
         const l=J.avisos(sep.ativas, cx, cx.tratados);
         const pac=(sev)=>new Set(l.filter(a=>a.sev===sev).map(a=>a.p.id)).size;
