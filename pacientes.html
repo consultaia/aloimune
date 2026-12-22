@@ -650,7 +650,7 @@ function App(){
           onPac={setSel} onCel={(p,e)=>setCelSel({p,e})} onEtapas={()=>setEditEtapas(true)} onPreparo={setPrepPac} />
       </>) : aba==="posconsulta" ? (
         <PosConsulta acs={acsVis} pacDe={pacDoAcomp} sugDe={sugDoAcomp} busca={busca} fProf={fProf} cx={cxTrilha} podeEditar={podeEditar}
-          onPac={setSel} onSituacao={situacaoAcomp} onVincular={setVincular} onNovo={()=>abrirNovoPos(null)} />
+          onPac={setSel} onSituacao={situacaoAcomp} onVincular={setVincular} onCadastrar={cadastrarEVincular} onNovo={()=>abrirNovoPos(null)} />
       ) : aba==="quadro" ? (
         <div className="board">
           {ETAPAS.map(([k,nome])=>{
@@ -810,7 +810,7 @@ function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeE
       <div className="dh">
         <div style={{display:"flex",alignItems:"center",gap:10}}>
           <div style={{flex:1,minWidth:0}}><h2>{p.nome}</h2><div className="s">{idade(p.nascimento)!==null?idade(p.nascimento)+" anos · ":""}{profNome(p.medico_responsavel_id)}{p.de_fora?" · 🚌 de "+(p.cidade||"fora"):""}{!p.compartilhada?" · privada":""}</div>
-            {(st=><span className={"chip "+st.cls} style={{marginTop:5,display:"inline-block"}}>{st.txt}</span>)(sitPac(p,trilhaInfo,preparo?preparo.falta.length:0))}</div>
+            {(st=><span className={"chip "+st.cls} style={{marginTop:5,display:"inline-block"}}>{st.txt}</span>)(sitPac(p,cx,trilhaInfo))}</div>
           {podeEditar && <button className="btn btn-primary btn-sm" onClick={()=>{ setTab("historico"); setRegistrando(true); }}>＋ Registrar procedimento</button>}
           <button className="btn btn-ghost btn-sm" onClick={onClose}>Fechar</button>
         </div>
@@ -1039,20 +1039,13 @@ function TriagemModal({ lista, profNome, onClose, onArquivar, onManter, onPac })
 const AV_IC={preparo:"🧾",confirmar:"☎️",duplicado:"👯",sem_conduta:"🎯",planejar:"🗓️",aguardando:"⏳",pend_vence:"📌",atrasado:"⏰",faltou:"🚫",pos_vencido:"📋",pendencia:"🧪",sem_baixa:"❓",agendar:"📅",sem_pos:"📝",parada:"💤",inicio:"🆕",cadastro:"🪪"};
 const ACAO_TXT={alta:"alta / encerrou",agendou:"agendou",nao_atendeu:"não atendeu",retorna:"vai retornar",resolvido:"resolvido",nao_segue:"não vai seguir agora",adiado:"adiado"};
 const DIAS_SEM=["dom","seg","ter","qua","qui","sex","sáb"];
+const SEC_NOME={vem:"Vem hoje / amanhã",ligar:"Ligar hoje",resolver:"Resolver",prox:"Próximos 7 dias",ajustes:"Ajustes de cadastro"};
 const ATRASADA_TIPOS=window.JORNADA.ATRASADA_TIPOS;
 const ddm=(iso)=>fmtD(iso).slice(0,5);
 const passosTxt=(x)=>(Array.isArray(x.proximos_passos)?x.proximos_passos:[]).map(k=>k==="outro"?(x.proximo_passo_outro||"Outro"):(PASSO_H[k]||k)).join(" + ")||"próximo passo";
 /* situação — os mesmos rótulos e cores em todas as telas:
    vermelho atrasada/sem conduta · âmbar falta preparo/ligar · azul agendada · verde em dia/pronta/feito · cinza n/a */
-function sitPac(p, t, nFalta){
-  if(p.etapa==="gestante") return {k:"alta",txt:"Gestante / alta",cls:""};
-  if(!t || !t.prox) return {k:"alta",txt:"Trilha concluída",cls:""};
-  if(t.st==="atrasado") return {k:"atrasada",txt:"Atrasada",cls:"bad"};
-  if(t.semConduta) return {k:"conduta",txt:"Sem conduta",cls:"bad"};
-  if(nFalta>0) return {k:"preparo",txt:"Falta preparo",cls:"warn"};
-  if(t.st==="agendado") return {k:"agendada",txt:"Agendada",cls:"blue"};
-  return {k:"emdia",txt:"Em dia",cls:"ok"};
-}
+const sitPac=(p,cx,t)=>window.JORNADA.situacao(p,cx,t); // jornada-core.js: mesma regra dos números de Hoje e da home
 function sitPos(x){ const h=hojeStr();
   if(x.situacao==="concluido") return {k:"feito",txt:"Feito"+(x.concluido_em?" "+ddm(String(x.concluido_em).slice(0,10)):""),cls:"ok"};
   if(x.data_agendada && x.data_agendada>=h) return {k:"agendada",txt:"Agendada "+ddm(x.data_agendada),cls:"blue"};
@@ -1091,7 +1084,7 @@ function AvisoItem({ a, cx, podeEditar, onContato, onConduta, onPreparo, onConcl
   return <div className="av-it">
     <div className={"av-ic "+a.sev}>{AV_IC[a.tipo]||"•"}</div>
     <div style={{flex:1,minWidth:0}}>
-      <div className="av-t">{a.titulo}</div>
+      <div className="av-t">{a.titulo}{a.secaoOrig && a.secao && a.secaoOrig!==a.secao && <span className="chip" style={{marginLeft:6,fontSize:10.5,verticalAlign:"middle"}}>{SEC_NOME[a.secaoOrig]}</span>}</div>
       <div className="av-p">{a.porque}</div>
       {ct.length>0 && <div className="av-c">Contatos: {ct.slice(0,4).map((x,i)=><span key={i}>{i>0?" · ":""}{ddm(String(x.criado_em).slice(0,10))} {ACAO_TXT[x.acao]||x.acao}{x.obs?` (${x.obs})`:""}</span>)}{tent>=3?<b style={{color:"var(--bad)"}}> · {tent} tentativas sem resposta</b>:""}</div>}
     </div>
@@ -1099,11 +1092,13 @@ function AvisoItem({ a, cx, podeEditar, onContato, onConduta, onPreparo, onConcl
   </div>;
 }
 // avisos agrupados por paciente (ordem de gravidade)
-function AvisoLista({ lista, cx, profNome, podeEditar, vazio, onPac, ...h }){
+function AvisoLista({ lista, cx, profNome, podeEditar, vazio, onPac, limite, tambem, ...h }){
+  const [todos,setTodos]=useState(false);
   const grupos=[]; const idx={};
   lista.forEach(a=>{ if(idx[a.p.id]===undefined){ idx[a.p.id]=grupos.length; grupos.push({p:a.p,t:a.t,av:[]}); } grupos[idx[a.p.id]].av.push(a); });
   if(!grupos.length) return <div className="card hj-vazio-card">{vazio||"Nada aqui. 🎉"}</div>;
-  return grupos.map(({p,t,av})=>(
+  const vis=limite && !todos ? grupos.slice(0,limite) : grupos;
+  return <>{vis.map(({p,t,av})=>(
     <div key={p.id} className={"card av-pac "+av[0].sev}>
       <div className="av-ph">
         <div style={{flex:1,minWidth:0}}><span className="nm" onClick={()=>onPac(p)}>{p.nome}</span>
@@ -1111,11 +1106,13 @@ function AvisoLista({ lista, cx, profNome, podeEditar, vazio, onPac, ...h }){
           {(n=>n && <div className="pnota" style={{whiteSpace:"normal"}}>📝 Último lançamento ({quandoTs(n.criado_em)}{n.autor?" · "+n.autor:""}): {n.texto}</div>)(ultimaNota(p,cx))}</div>
         <button className="btn btn-ghost btn-sm" onClick={()=>onPac(p)}>Abrir ficha</button>
       </div>
+      {tambem && tambem[p.id] && <div className="av-c" style={{paddingTop:6}}>↪ também em: <b>{tambem[p.id]}</b></div>}
       {av.map(a=><AvisoItem key={a.id} a={a} cx={cx} podeEditar={podeEditar} {...h} />)}
-    </div>));
+    </div>))}
+    {vis.length<grupos.length && <button className="btn btn-ghost" style={{width:"100%"}} onClick={()=>setTodos(true)}>Ver todas ({grupos.length})</button>}</>;
 }
 /* cartão de quem vem hoje/amanhã */
-function VemCard({ v, cx, podeEditar, onPac, onPreparo, onContato }){
+function VemCard({ v, cx, podeEditar, onPac, onPreparo, onContato, tambem }){
   const prep=preparoDe(v.p,cx); const conf=v.av.find(a=>a.tipo==="confirmar");
   return <div className={"card hj-vem "+(v.falta.length?"warn":prep.todos.length?"ok":"")}>
     <div className="hj-hora">{v.hora?v.hora.slice(0,5):"—"}</div>
@@ -1126,6 +1123,7 @@ function VemCard({ v, cx, podeEditar, onPac, onPreparo, onContato }){
         {v.falta.length ? <span className="chip warn">Falta preparo: {v.falta.map(r=>r.item).join(", ")}</span> : prep.todos.length ? <span className="chip ok">✓ Pronta</span> : <span className="chip">checklist não montado</span>}
         <span className={"chip "+(v.confirmado?"ok":"warn")}>{v.confirmado?"Presença confirmada":"Confirmar presença"}</span></div>
       {v.av.length>0 && <div className="av-c">{v.av.map(a=>(AV_IC[a.tipo]||"•")+" "+a.titulo).join(" · ")}</div>}
+      {tambem && <div className="av-c">↪ também em: <b>{tambem}</b></div>}
     </div>
     <div className="av-ac">
       {podeEditar && conf && <button className="btn btn-ghost btn-sm" onClick={()=>onContato(conf)}>📞 Registrar contato</button>}
@@ -1138,42 +1136,57 @@ function VemCard({ v, cx, podeEditar, onPac, onPreparo, onContato }){
 function Hoje({ hj, cx, tratados, profNome, podeEditar, semAvisos, estoque, pacs, revisar, posSemVinc, onPac, onContato, onConduta, onPreparo, onDesfazer, onConcluirPend, onNovoPos, onTriagem, onIr }){
   const [f,setF]=useState(""); const h=hojeStr(), am=addD(h,1), n=hj.n;
   const H={ onPac, onContato, onConduta, onPreparo:(a)=>onPreparo(a.p), onConcluirPend, onNovoPos };
-  const KP=[["vem",n.vem,"Vêm hoje / amanhã","blue"],["ligar",n.ligar,"Ligar hoje","warn"],["conduta",n.semConduta,"Sem conduta","bad"],["atrasadas",n.atrasadas,"Atrasadas","bad"]];
-  const resolver = f==="conduta" ? hj.resolver.filter(a=>a.tipo==="sem_conduta") : f==="atrasadas" ? hj.resolver.filter(a=>ATRASADA_TIPOS.includes(a.tipo)) : hj.resolver;
-  const ver=(k)=>!f || f===k || (k==="resolver" && (f==="conduta"||f==="atrasadas"));
+  // os 4 números contam PACIENTES; atrasadas e sem conduta usam a mesma regra dos filtros de "Todas as pacientes"
+  const KP=[["vem",n.vem,"pacientes vêm hoje / amanhã","blue"],["ligar",n.ligar,"pacientes para ligar hoje","warn"],["conduta",n.semConduta,"pacientes sem conduta","bad"],["atrasadas",n.atrasadas,"pacientes atrasadas","bad"]];
+  const sitK=f==="conduta"?"conduta":f==="atrasadas"?"atrasada":null;
+  const porSit=sitK ? hj.todos.filter(a=>hj.sit[a.p.id]===sitK && a.secao!=="ajustes") : [];
+  const semAviso=sitK ? pacs.filter(p=>hj.sit[p.id]===sitK && !porSit.some(a=>a.p.id===p.id)) : [];
+  const ver=(k)=>!f || f===k;
+  // em que seções cada paciente aparece (para o "também em")
+  const onde={}; const marca=(id,k)=>{ (onde[id]=onde[id]||new Set()).add(k); };
+  hj.vem.forEach(v=>marca(v.p.id,"vem")); ["ligar","resolver","prox","ajustes"].forEach(k=>hj[k].forEach(a=>marca(a.p.id,k)));
+  const tambemDe=(k)=>Object.fromEntries(Object.entries(onde).map(([id,st])=>[id,[...st].filter(x=>x!==k).map(x=>SEC_NOME[x]).join(", ")]).filter(x=>x[1]));
+  const celular=typeof window!=="undefined" && window.matchMedia && window.matchMedia("(max-width:640px)").matches;
   const sem=calcSemana(pacs,cx,tratados,addD(h,2),6).filter(d=>d.itens.length);
   const nSem=sem.reduce((s,d)=>s+d.itens.length,0), nVemAv=hj.vem.reduce((s,v)=>s+v.av.length,0);
   const nomeDia=(d)=>DIAS_SEM[new Date(d+"T12:00:00").getDay()]+" "+ddm(d);
   const hojeTrat=tratados.filter(x=>String(x.criado_em||"").slice(0,10)===h).length;
   const recentes=tratados.filter(x=>x.chave!=="triagem" && String(x.criado_em||"").slice(0,10)>=addD(h,-7)).slice(0,40);
   const avPorId=recentes.length ? Object.fromEntries(calcAvisos(pacs,cx,tratados.filter(x=>x.chave==="triagem")).map(a=>[a.id,a])) : {};
-  const nAj=hj.ajustes.length+(estoque||[]).length+(revisar?1:0);
+  const pid=(l)=>new Set(l.map(a=>a.p.id)).size;
+  // o mesmo número no badge de cada seção e na linha de resumo
+  const B={ vem:n.vem, ligar:n.ligar, resolver:n.resolver, prox:pid(hj.prox)+nSem, ajustes:pid(hj.ajustes)+(estoque||[]).length+(revisar?1:0) };
   const Tit=({ic,t,nn,cls,sub})=><h2 className="hj-h"><span>{ic} {t}</span>{nn!=null && <span className={"badge"+(nn&&cls?" "+cls:"")}>{nn}</span>}{sub && <small>{sub}</small>}</h2>;
   return <>
     {semAvisos && podeEditar && <div className="note" style={{background:"var(--warn-bg)",borderColor:"#F0DDB0",color:"var(--warn)"}}>Os avisos já aparecem, mas para registrar os contatos rode o arquivo <b>instalar-atualizacoes.sql</b> no Supabase (projeto da Aloimune).</div>}
     <div className="hj-kpis">{KP.map(([k,v,t,c])=><button key={k} className={"kpi "+(v?c:"ok")+(f===k?" on":"")} onClick={()=>setF(f===k?"":k)} aria-pressed={f===k}><b>{v}</b><span>{t}</span></button>)}</div>
-    <div className="hj-tot">{fmtD(h)} · <b>{n.total}</b> aviso(s): {nVemAv} em quem vem · {hj.ligar.length} ligar · {hj.resolver.length} resolver · {hj.prox.length} próximos dias · {hj.ajustes.length} ajustes de cadastro
+    <div className="hj-tot">{fmtD(h)} · <b>{n.total}</b> aviso(s) hoje, todos nas seções abaixo (cada paciente num cartão só): Vem hoje/amanhã {B.vem} · Ligar hoje {B.ligar} · Resolver {B.resolver} · Próximos 7 dias {B.prox} · Ajustes {B.ajustes}
       {hojeTrat>0 && <span style={{color:"var(--ok)",fontWeight:600}}> · ✓ {hojeTrat} contato(s) registrados hoje</span>}
       {f && <> · <button className="lnk" onClick={()=>setF("")}>mostrar tudo</button></>}</div>
 
-    {ver("vem") && <section className="hj-sec" id="hj-vem"><Tit ic="📅" t="Vem hoje / amanhã" nn={n.vem} />
+    {ver("vem") && <section className="hj-sec" id="hj-vem"><Tit ic="📅" t="Vem hoje / amanhã" nn={B.vem} />
       <div className="hj-dias">{[h,am].map(d=>{ const L=hj.vem.filter(v=>v.data===d); return (
         <div key={d} className={"hj-dia"+(d===h?" hoje":"")}><div className="sem-h"><span>{d===h?"Hoje":"Amanhã"} · {nomeDia(d)}</span><span className="badge">{L.length}</span></div>
           {L.length===0 ? <div className="hj-vazio">{d===h?"Ninguém vem hoje.":"Ninguém vem amanhã."}</div> :
-            L.map((v,i)=><VemCard key={v.p.id+i} v={v} cx={cx} podeEditar={podeEditar} onPac={onPac} onPreparo={onPreparo} onContato={onContato} />)}</div>); })}</div>
+            L.map((v,i)=><VemCard key={v.p.id+i} v={v} cx={cx} podeEditar={podeEditar} onPac={onPac} onPreparo={onPreparo} onContato={onContato} tambem={tambemDe("vem")[v.p.id]} />)}</div>); })}</div>
     </section>}
 
-    {ver("ligar") && <section className="hj-sec"><Tit ic="📞" t="Ligar hoje" nn={hj.ligar.length} cls="warn" sub="pós-consulta vencendo ou vencido, falta sem remarcar, já dá para agendar, confirmar presença, cobrar preparo" />
+    {ver("ligar") && <section className="hj-sec"><Tit ic="📞" t="Ligar hoje" nn={B.ligar} cls="warn" sub="pós-consulta vencendo ou vencido, falta sem remarcar, já dá para agendar, confirmar presença, cobrar preparo" />
       {posSemVinc>0 && <div className="note" style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",background:"var(--warn-bg)",borderColor:"#F0DDB0",color:"var(--warn)"}}><span style={{flex:1,minWidth:200}}>📋 <b>{posSemVinc} pós-consulta(s) do Forms não vinculado(s)</b> a uma paciente — não entram nos avisos até alguém vincular.</span><button className="btn btn-ghost btn-sm" onClick={()=>onIr("posconsulta")}>Ver no Pós-consulta</button></div>}
-      <AvisoLista lista={hj.ligar} cx={cx} profNome={profNome} podeEditar={podeEditar} vazio="Ninguém para ligar hoje. 🎉" {...H} />
+      <AvisoLista lista={hj.ligar} cx={cx} profNome={profNome} podeEditar={podeEditar} vazio="Ninguém para ligar hoje. 🎉" tambem={tambemDe("ligar")} {...H} />
     </section>}
 
-    {ver("resolver") && <section className="hj-sec"><Tit ic="⚑" t={f==="conduta"?"Sem conduta":f==="atrasadas"?"Atrasadas":"Resolver (atrasado / sem conduta)"} nn={resolver.length} cls="bad" sub={f?"":"sem conduta, etapa atrasada, horário sem baixa, pendência vencida, consulta sem pós-consulta"} />
-      <AvisoLista lista={resolver} cx={cx} profNome={profNome} podeEditar={podeEditar} vazio="Nada atrasado nem sem conduta. 🎉" {...H} />
+    {sitK && <section className="hj-sec"><Tit ic="⚑" t={sitK==="conduta"?"Pacientes sem conduta":"Pacientes atrasadas"} nn={sitK==="conduta"?n.semConduta:n.atrasadas} cls="bad" sub="todos os avisos dessas pacientes, de qualquer seção" />
+      <AvisoLista lista={porSit} cx={cx} profNome={profNome} podeEditar={podeEditar} vazio={sitK==="conduta"?"Todas têm conduta definida. 🎉":"Nenhuma paciente atrasada. 🎉"} {...H} />
+      {semAviso.length>0 && <div className="note" style={{background:"#EEF1F3",borderColor:"#DDE3E7",color:"#3B4A55"}}>Com contato já registrado (o aviso volta na data combinada): {semAviso.map((p,i)=><span key={p.id}>{i?", ":""}<button className="lnk" onClick={()=>onPac(p)}>{p.nome}</button></span>)}</div>}
     </section>}
 
-    {!f && <details className="hj-det"><summary><span>🗓 Próximos 7 dias</span><span className="badge">{hj.prox.length+nSem}</span></summary>
-      {hj.prox.length>0 && <AvisoLista lista={hj.prox} cx={cx} profNome={profNome} podeEditar={podeEditar} {...H} />}
+    {ver("resolver") && <section className="hj-sec"><Tit ic="⚑" t="Resolver (atrasado / sem conduta)" nn={B.resolver} cls="bad" sub="sem conduta, etapa atrasada, horário sem baixa, pendência vencida, consulta sem pós-consulta" />
+      <AvisoLista lista={hj.resolver} cx={cx} profNome={profNome} podeEditar={podeEditar} vazio="Nada atrasado nem sem conduta. 🎉" tambem={tambemDe("resolver")} limite={celular?3:0} {...H} />
+    </section>}
+
+    {!f && <details className="hj-det"><summary><span>🗓 Próximos 7 dias</span><span className="badge">{B.prox}</span></summary>
+      {hj.prox.length>0 && <AvisoLista lista={hj.prox} cx={cx} profNome={profNome} podeEditar={podeEditar} tambem={tambemDe("prox")} {...H} />}
       {sem.length===0 ? <div className="hj-vazio">Nada marcado de {ddm(addD(h,2))} a {ddm(addD(h,7))}.</div> :
         <div className="sem-grid">{sem.map(d=>(
           <div key={d.dia} className="card sem-dia"><div className="sem-h"><span>{nomeDia(d.dia)}</span><span className="badge">{d.itens.length}</span></div>
@@ -1181,13 +1194,13 @@ function Hoje({ hj, cx, tratados, profNome, podeEditar, semAvisos, estoque, pacs
               <div style={{flex:1,minWidth:0}}><div><b className="nm" onClick={()=>onPac(x.p)}>{x.p.nome}</b> · {x.titulo}</div>{x.sub && <div className="sb">{x.sub}</div>}</div></div>)}</div>))}</div>}
     </details>}
 
-    {!f && <details className="hj-det"><summary><span>🪪 Ajustes de cadastro</span><span className="badge">{nAj}</span><small>estoque, LGPD, telefone, médico, duplicados</small></summary>
+    {!f && <details className="hj-det"><summary><span>🪪 Ajustes de cadastro</span><span className="badge">{B.ajustes}</span><small>estoque, LGPD, telefone, médico, duplicados</small></summary>
       {(estoque||[]).length>0 && <div className="card" style={{borderLeft:"4px solid var(--bad)",marginBottom:10}}><h3>📦 Estoque × procedimentos marcados (próximos 14 dias)</h3>
         {estoque.map((x,i)=><div key={i} className="est-it"><span className={"chip "+x.sev}>{x.sev==="bad"?"falta":"baixo"}</span><div style={{flex:1,minWidth:0}}><div style={{fontWeight:600,fontSize:13.5}}>{x.titulo}</div>
           <div style={{fontSize:12.5,color:"var(--muted)"}}>{x.porque} Marcadas: {x.pacs.map(y=>y.p.nome.split(" ")[0]+" "+ddm(y.data)).join(", ")}</div></div></div>)}
         <div style={{fontSize:11.5,color:"var(--muted)",marginTop:6}}>Conferência pelo nome do insumo no Estoque × etapa agendada. Confira no módulo Estoque.</div></div>}
       {revisar>0 && <div className="note rev-ban"><span>🗂 <b>{revisar} paciente(s) sem nenhum movimento há 6+ meses</b> estão fora de Hoje e de Todas as pacientes até alguém revisar.</span>{podeEditar && <button className="btn btn-primary btn-sm" onClick={onTriagem}>Revisar antigas</button>}</div>}
-      <AvisoLista lista={hj.ajustes} cx={cx} profNome={profNome} podeEditar={podeEditar} vazio="Cadastros completos. 🎉" {...H} />
+      <AvisoLista lista={hj.ajustes} cx={cx} profNome={profNome} podeEditar={podeEditar} vazio="Cadastros completos. 🎉" tambem={tambemDe("ajustes")} {...H} />
     </details>}
 
     {!f && recentes.length>0 && <details className="hj-det"><summary><span>✓ Contatos registrados nos últimos 7 dias</span><span className="badge">{recentes.length}</span></summary>
@@ -1203,7 +1216,7 @@ function Hoje({ hj, cx, tratados, profNome, podeEditar, semAvisos, estoque, pacs
 
 /* ===== ABA PÓS-CONSULTA: a fila do Forms (clinica_acompanhamentos) por prazo =====
    Clique no nome abre a MESMA ficha da paciente. Registro sem paciente_id nunca some: selo "não vinculado" + Vincular. */
-function PosConsulta({ acs, pacDe, sugDe, busca, fProf, cx, podeEditar, onPac, onSituacao, onVincular, onNovo }){
+function PosConsulta({ acs, pacDe, sugDe, busca, fProf, cx, podeEditar, onPac, onSituacao, onVincular, onCadastrar, onNovo }){
   const [f,setF]=useState("abertos"); const [resp,setResp]=useState(""); const [err,setErr]=useState(""); const h=hojeStr();
   const base=acs.filter(x=>{ const p=pacDe(x)||sugDe(x); return (!busca || norm(x.paciente||(p&&p.nome)).includes(norm(busca))) && (!fProf || (p && p.medico_responsavel_id===fProf)) && (!resp || (resp==="__vazio"?!x.responsavel:x.responsavel===resp)); });
   const ab=base.filter(x=>x.situacao!=="concluido");
@@ -1234,7 +1247,9 @@ function PosConsulta({ acs, pacDe, sugDe, busca, fProf, cx, podeEditar, onPac, o
             {sug && <div className="av-c">Parece ser <b>{sug.nome}</b> (mesmo nome no cadastro). Vincule para o pós-consulta entrar na ficha dela.</div>}
           </div>
           <div className="av-ac">
-            {!p && podeEditar && <button className="btn btn-primary btn-sm" onClick={()=>onVincular(x)}>🔗 Vincular</button>}
+            {!p && podeEditar && !sug && <button className="btn btn-primary btn-sm" title={"Cria o cadastro com o nome"+(x.telefone?" e o telefone":"")+" do Forms e já vincula"}
+              onClick={async()=>{ if(!window.confirm(`Cadastrar ${x.paciente}${x.telefone?" ("+x.telefone+")":""} como nova paciente e vincular este pós-consulta?`)) return; const e=await onCadastrar(x); setErr(e||""); }}>+ Cadastrar e vincular</button>}
+            {!p && podeEditar && <button className={"btn btn-sm "+(sug?"btn-primary":"btn-ghost")} onClick={()=>onVincular(x)}>🔗 {sug?"Vincular":"Vincular a outra"}</button>}
             {quem && <button className="btn btn-ghost btn-sm" onClick={()=>onPac(quem)}>Abrir ficha</button>}
             {podeEditar && <SitSeg x={x} onSituacao={onSituacao} onErr={setErr} />}
           </div>
@@ -1275,13 +1290,20 @@ function NovoPosModal({ pre, onClose }){
   </div></div>;
 }
 /* ficha: próximo passo + prazo + responsável (topo do Histórico) */
+const PC_CLS={bad:"atrasado",warn:"pendente",blue:"agendado"};
 function ProximoCard({ p, t, acs, pends, vinda, podeEditar, onPend, onConduta }){
   const nx=proxTxt(t), resp=respDe(p,{acompTodos:acs},t);
-  return <div className={"card prox-card "+nx.cls}>
+  // pós-consulta em aberto vem antes do estado da trilha (é o combinado mais recente com a paciente)
+  const ab=acs.filter(x=>x.situacao!=="concluido").sort((a,b)=>String(a.prazo||"9999").localeCompare(String(b.prazo||"9999")));
+  return <div className={"card prox-card "+(ab.length?(PC_CLS[sitPos(ab[0]).cls]||""):nx.cls)}>
     <h3>➡ Próximo passo</h3>
+    {ab.map(x=>{ const st=sitPos(x); return <div key={x.id} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:6}}>
+      <b style={{fontSize:14}}>📋 {passosTxt(x)}</b><span className={"chip "+st.cls}>{x.prazo?"prazo "+ddm(x.prazo)+" · ":""}{st.txt}</span>
+      <span style={{fontSize:13}}>Responsável: <b>{x.responsavel||"—"}</b></span><span style={{fontSize:11.5,color:"var(--muted)"}}>pós-consulta</span></div>; })}
     <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+      {ab.length>0 && <span style={{fontSize:12,color:"var(--muted)"}}>Trilha:</span>}
       <span className={"nx "+nx.cls} style={{fontSize:13,fontWeight:700,borderRadius:999,padding:"3px 10px"}}>{nx.txt}</span>
-      <span style={{fontSize:13.5}}>Responsável: <b>{resp||"—"}</b></span>
+      {!ab.length && <span style={{fontSize:13.5}}>Responsável: <b>{resp||"—"}</b></span>}
       {t.semConduta && p.etapa!=="gestante" && podeEditar && <button className="btn btn-primary btn-sm" onClick={onConduta}>🎯 Definir conduta</button>}
     </div>
     <div style={{fontSize:12.5,color:"var(--muted)",marginTop:6}}>{vindaTxt(vinda,p)} · {pends.length ? <button className="lnk" onClick={onPend}>{pends.length} pendência(s) aberta(s)</button> : "nenhuma pendência aberta"}</div>
@@ -1408,7 +1430,7 @@ function Panorama({ pacs, cx, profNome, podeEditar, papel, semTrilha, onPac, onC
   const [f,setF]=useState(""); const [resp,setResp]=useState("");
   const h=hojeStr(), ets=cx.etapas;
   const linhas=pacs.map(p=>{ const t=calcTrilha(p,cx), pr=preparoDe(p,cx), v=proximaVinda(p,cx,t);
-    return {p,t,v,pr:{n:pr.falta.length, v, perto:pr.falta.length>0 && v && v.data<=addD(h,janelaPreparo(p))}, sit:sitPac(p,t,pr.falta.length), resp:respDe(p,cx,t)}; });
+    return {p,t,v,pr:{n:pr.falta.length, v, perto:pr.falta.length>0 && v && v.data<=addD(h,janelaPreparo(p))}, sit:sitPac(p,cx,t), resp:respDe(p,cx,t)||(p.medico_responsavel_id?profNome(p.medico_responsavel_id):""), respMed:!respDe(p,cx,t) && !!p.medico_responsavel_id}; });
   const resps=[...new Set(linhas.map(l=>l.resp).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   const porResp=linhas.filter(l=>!resp || (resp==="__vazio"?!l.resp:l.resp===resp));
   const ativas=porResp.filter(l=>l.sit.k!=="alta");
@@ -1428,22 +1450,22 @@ function Panorama({ pacs, cx, profNome, podeEditar, papel, semTrilha, onPac, onC
     <div className="chips" style={{margin:"0 0 12px"}}>{SITS.map(([k,n,c])=><button key={k} className={"chip fchip"+(f===k?" on":"")+(c&&grupo(k).length?" "+c:"")} onClick={()=>setF(k)}>{n} · {grupo(k).length}</button>)}</div>
     {lista.length===0 ? <div className="card"><div className="empty">{f==="preparo"?"Nenhum item de preparo faltando. 🎉":f==="atrasada"?"Nenhuma paciente atrasada. 🎉":f==="conduta"?"Todas têm conduta definida. 🎉":"Nenhuma paciente aqui."}</div></div> :
     modo==="lista" ? <div style={{overflowX:"auto"}}><table><thead><tr><th>Paciente</th><th>Situação</th><th>Próximo passo · prazo</th><th>Responsável</th><th>Próxima vinda</th><th>Médico</th></tr></thead>
-      <tbody>{lista.map(({p,t,v,sit,resp:r})=>{ const nx=proxTxt(t); return (
+      <tbody>{lista.map(({p,t,v,sit,resp:r,respMed})=>{ const nx=proxTxt(t); return (
         <tr key={p.id} className="row" onClick={()=>onPac(p)}>
           <td style={{fontWeight:600}}>{p.nome}{p.de_fora && <span className="chip blue" style={{marginLeft:6}}>🚌</span>}{!p.compartilhada && <span className="chip" style={{marginLeft:6}}>privada</span>}</td>
           <td><span className={"chip "+sit.cls}>{sit.txt}</span></td>
           <td><span className={"nx "+nx.cls} style={{display:"inline-block",fontSize:12,fontWeight:700,borderRadius:999,padding:"2px 8px"}}>{nx.txt}</span></td>
-          <td>{r||"—"}</td><td>{v?fmtD(v.data).slice(0,5)+(v.hora?" "+v.hora.slice(0,5):"")+" · "+v.oque:"—"}</td><td>{profNome(p.medico_responsavel_id)}</td></tr>); })}</tbody></table></div> :
+          <td>{r ? <>{r}{respMed && <span style={{color:"var(--muted)",fontSize:12}}> (médico)</span>}</> : <span className="chip warn">definir</span>}</td><td>{v?fmtD(v.data).slice(0,5)+(v.hora?" "+v.hora.slice(0,5):"")+" · "+v.oque:"—"}</td><td>{profNome(p.medico_responsavel_id)}</td></tr>); })}</tbody></table></div> :
     <div className="pano-wrap"><table className="pano">
       <thead><tr><th className="pn"><div style={{display:"flex",alignItems:"center",gap:8}}><span style={{flex:1}}>Paciente · próximo passo</span>
         {papel==="gestor" && <button className="btn btn-ghost btn-sm" style={{padding:"3px 8px",fontSize:11,textTransform:"none",letterSpacing:0}} onClick={onEtapas} title="Editar as etapas do percurso">⚙ Etapas</button>}</div></th>
         {ets.map(e=><th key={e.id} title={e.prazo_dias?`até ${e.prazo_dias} dias depois do passo anterior`:""}>{e.nome}</th>)}</tr></thead>
-      <tbody>{lista.map(({p,t,sit,resp:r})=>{ const nx=proxTxt(t); return (
+      <tbody>{lista.map(({p,t,sit,resp:r,respMed})=>{ const nx=proxTxt(t); return (
         <tr key={p.id}>
           <td className="pn"><div className="nm" onClick={()=>onPac(p)}>{p.nome}</div>
             <div className="md">{profNome(p.medico_responsavel_id)} · {t.nFeito}/{ets.length} etapas{t.ultData?` · último passo ${fmtD(t.ultData).slice(0,5)}`:""}</div>
             <span className={"nx "+nx.cls} title={t.prox?t.prox.c.origem:""}>{nx.txt}</span>
-            <div className="md" style={{marginTop:3}}><span className={"chip "+sit.cls} style={{fontSize:10.5,padding:"1px 7px"}}>{sit.txt}</span> {r?"· resp. "+r:"· sem responsável"}</div>
+            <div className="md" style={{marginTop:3}}><span className={"chip "+sit.cls} style={{fontSize:10.5,padding:"1px 7px"}}>{sit.txt}</span> {r ? "· resp. "+r+(respMed?" (médico)":"") : <>· <span style={{color:"var(--warn)",fontWeight:700}}>responsável: definir</span></>}</div>
             {(n=>n && <div className="pnota" title={n.texto}>📝 {quandoTs(n.criado_em).slice(0,5)}{n.autor?" "+n.autor:""}: {n.texto}</div>)(ultimaNota(p,cx))}
             {(pr=>(pr.n>0||p.de_fora) && <div className="pchips">
               {pr.n>0 && <span className={"chip "+(pr.perto?"bad":"warn")} style={{cursor:"pointer"}} onClick={()=>onPreparo(p)} title={preparoDe(p,cx).falta.map(r=>r.item).join(", ")}>⚠ {pr.n} {pr.n>1?"itens faltando":"item faltando"}</span>}

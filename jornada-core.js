@@ -337,10 +337,27 @@ function hoje(pacs, cx, tratados){
   vem.sort((a,b)=>(a.data+(a.hora||"99")).localeCompare(b.data+(b.hora||"99")) || a.p.nome.localeCompare(b.p.nome));
   const S={ligar:[],resolver:[],prox:[],ajustes:[]};
   lista.forEach(a=>{ if((a.tipo==="preparo"||a.tipo==="confirmar") && a.ref){ const card=vem.find(v=>v.p.id===a.p.id && v.data===a.ref); if(card){ card.av.push(a); a.secao="vem"; return; } }
-    a.secao=secaoAviso(a); S[a.secao].push(a); });
-  const semConduta=S.resolver.filter(a=>a.tipo==="sem_conduta").length, atrasadas=S.resolver.filter(a=>ATRASADA_TIPOS.includes(a.tipo)).length;
-  return { vem, ...S, todos:lista, n:{ vem:vem.length, ligar:S.ligar.length, semConduta, atrasadas, total:lista.length,
-    faltaPreparo:vem.filter(v=>v.falta.length).length } };
+    a.secao=a.secaoOrig=secaoAviso(a); });
+  // a paciente aparece num cartão só, na seção mais urgente (Resolver > Ligar > Próximos), com todos os avisos dela juntos
+  const dest={}; const RK={resolver:0,ligar:1,prox:2};
+  lista.forEach(a=>{ if(a.secao==="vem"||a.secao==="ajustes") return; const d=dest[a.p.id]; if(!d || RK[a.secao]<RK[d]) dest[a.p.id]=a.secao; });
+  lista.forEach(a=>{ if(a.secao==="vem") return; if(a.secao!=="ajustes") a.secao=dest[a.p.id]; S[a.secao].push(a); });
+  const pid=(l)=>new Set(l.map(x=>x.p.id)).size;
+  // atrasadas / sem conduta: PACIENTES, pela mesma regra dos filtros de "Todas as pacientes" (situacao)
+  const sit={}; pacs.forEach(p=>{ if(fora(p,cx) || ehAntiga(p,cx,tratados)) return; sit[p.id]=situacao(p,cx).k; });
+  const ids=(k)=>Object.keys(sit).filter(id=>sit[id]===k);
+  return { vem, ...S, todos:lista, sit, n:{ vem:pid(vem), ligar:pid(S.ligar), resolver:pid(S.resolver), semConduta:ids("conduta").length, atrasadas:ids("atrasada").length, total:lista.length,
+    faltaPreparo:pid(vem.filter(v=>v.falta.length)) } };
 }
-window.JORNADA={ hoje, secaoAviso, ATRASADA_TIPOS, ultimaNota:(p,cx)=>(cx.notas||[]).filter(n=>n.paciente_id===p.id).sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em)))[0]||null, voltou, semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
+/* situação da paciente — o mesmo rótulo em todas as telas (Hoje, Todas as pacientes, ficha, home) */
+function situacao(p, cx, t0){ const t=t0||calcTrilha(p,cx), nFalta=preparoDe(p,cx).falta.length;
+  if(p.etapa==="gestante") return {k:"alta",txt:"Gestante / alta",cls:""};
+  if(!t || !t.prox) return {k:"alta",txt:"Trilha concluída",cls:""};
+  if(t.st==="atrasado") return {k:"atrasada",txt:"Atrasada",cls:"bad"};
+  if(t.semConduta) return {k:"conduta",txt:"Sem conduta",cls:"bad"};
+  if(nFalta>0) return {k:"preparo",txt:"Falta preparo",cls:"warn"};
+  if(t.st==="agendado") return {k:"agendada",txt:"Agendada",cls:"blue"};
+  return {k:"emdia",txt:"Em dia",cls:"ok"};
+}
+window.JORNADA={ hoje, situacao, secaoAviso, ATRASADA_TIPOS, ultimaNota:(p,cx)=>(cx.notas||[]).filter(n=>n.paciente_id===p.id).sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em)))[0]||null, voltou, semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
 })();

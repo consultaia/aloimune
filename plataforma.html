@@ -426,10 +426,10 @@ function Home({ onAbrir, papel }){
     if(res.agenda.retornos) att.push({ sev:"bad", txt:`${res.agenda.retornos} paciente(s) com retorno vencido — ligar para remarcar`, mod:"agenda" });
     if(res.jornada){ // a jornada já inclui as pendências vencidas
       const n=res.jornada.n;
-      if(n.atrasadas) att.push({ sev:"bad", txt:`${n.atrasadas} atrasada(s): etapa, horário sem baixa ou pendência vencida — ver Pacientes › Hoje`, mod:"pacientes" });
-      if(n.semConduta) att.push({ sev:"bad", txt:`${n.semConduta} sem conduta (sem próximo passo com data) — ver Pacientes › Hoje`, mod:"pacientes" });
+      if(n.atrasadas) att.push({ sev:"bad", txt:`${n.atrasadas} paciente(s) atrasada(s) na trilha — ver Pacientes › Hoje`, mod:"pacientes" });
+      if(n.semConduta) att.push({ sev:"bad", txt:`${n.semConduta} paciente(s) sem conduta (sem próximo passo com data) — ver Pacientes › Hoje`, mod:"pacientes" });
       if(n.faltaPreparo) att.push({ sev:"warn", txt:`${n.faltaPreparo} paciente(s) vêm hoje/amanhã com preparo faltando — ver Pacientes › Hoje`, mod:"pacientes" });
-      if(n.ligar) att.push({ sev:"warn", txt:`${n.ligar} para ligar hoje (pós-consulta, falta sem remarcar, confirmar presença…) — ver Pacientes › Hoje`, mod:"pacientes" });
+      if(n.ligar) att.push({ sev:"warn", txt:`${n.ligar} paciente(s) para ligar hoje (pós-consulta, falta sem remarcar, confirmar presença…) — ver Pacientes › Hoje`, mod:"pacientes" });
       if(res.jornada.estoque) att.push({ sev:"bad", txt:`${res.jornada.estoque} insumo(s) sem estoque para os procedimentos já marcados nos próximos 14 dias — ver Pacientes › Hoje › Ajustes`, mod:"pacientes" });
       if(res.jornada.semVinc) att.push({ sev:"warn", txt:`${res.jornada.semVinc} pós-consulta(s) não vinculado(s) a uma paciente — ver Pacientes › Pós-consulta`, mod:"posconsulta" });
       if(res.jornada.revisar) att.push({ sev:"warn", txt:`${res.jornada.revisar} paciente(s) sem movimento há 6+ meses para revisar (arquivar ou manter) — ver Pacientes › Mais › Revisar antigas`, mod:"pacientes" });
