@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <!-- LANÇAMENTOS DA EQUIPE: a equipe busca a paciente e lança o que está acontecendo
      (nota, o que falta / já foi feito, exames com resultado). A coordenadora vê tudo
-     em Pacientes (panorama, avisos e ficha). Banco: lancar-equipe.sql. -->
+     em Pacientes (Hoje, Todas as pacientes e ficha). Banco: lancar-equipe.sql. -->
 <script>
   const SUPABASE_URL = "https://lnzvkfbcpnfmfvbdafab.supabase.co";
   const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuenZrZmJjcG5mbWZ2YmRhZmFiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk0ODg2OTgsImV4cCI6MjA5NTA2NDY5OH0.EE1PF8moQPawVpsrM87iKa8IrD2yJ6tYKb0zAl17tbg";
@@ -125,7 +125,7 @@ function App(){
   if(!sess) return <div className="wrap"><Login /></div>;
   return <div className="wrap">
     <div className="top"><img src="icon-192.png" alt="" style={{width:34,height:34,borderRadius:9}} />
-      <div style={{flex:1}}><h1>Lançar</h1><div className="s">O que está acontecendo com cada paciente — a coordenação vê tudo no panorama.</div></div>
+      <div style={{flex:1}}><h1>Lançar</h1><div className="s">O que está acontecendo com cada paciente — a coordenação vê tudo em Pacientes (Hoje e na ficha).</div></div>
       {DEMO ? <span className="demo">demonstração</span> : <button className="btn sm" onClick={()=>sb.auth.signOut()}>Sair</button>}</div>
     {!autor.trim() && <div className="card" style={{borderColor:"#F0DDB0"}}><h3>Seu nome</h3><input value={autor} onChange={e=>setAutor(e.target.value)} placeholder="Como você quer aparecer nos lançamentos (ex.: Joana)" /></div>}
     {sel ? <Paciente p={sel} autor={autor} onVoltar={()=>{ setSel(null); if(q.trim().length>=2) api.buscar(q.trim()).then(([l])=>setLista(l)); }} /> : <>
