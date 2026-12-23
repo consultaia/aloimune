@@ -1200,7 +1200,8 @@ grant execute on function public.preparo_cidade(uuid, text, boolean) to authenti
 -- nascimento, LGPD...) são completados com os do outro. Depois o cadastro
 -- repetido é apagado (fica registrado na auditoria) e uma nota é lançada.
 --
--- Quem pode: gestor e recepcionista.
+-- Só junta se os dois tiverem a MESMA data de nascimento (nome igual não basta:
+-- homônimos). Quem pode: gestor e recepcionista.
 -- Pode rodar de novo sem problema (idempotente).
 -- ============================================================================
 
@@ -1224,6 +1225,13 @@ begin
   if not found then raise exception 'Cadastro que fica não encontrado.'; end if;
   select * into d from public.clinica_pacientes where id = p_juntar for update;
   if not found then raise exception 'Cadastro repetido não encontrado (talvez já tenha sido juntado).'; end if;
+  -- nome igual não basta (homônimos): a data de nascimento tem que estar nos dois e ser a mesma
+  if k.nascimento is null or d.nascimento is null then
+    raise exception 'Para juntar, os dois cadastros precisam ter a data de nascimento preenchida (e igual). Preencha em Editar cadastro.';
+  end if;
+  if k.nascimento <> d.nascimento then
+    raise exception 'As datas de nascimento são diferentes (% e %): não é a mesma pessoa.', to_char(k.nascimento, 'DD/MM/YYYY'), to_char(d.nascimento, 'DD/MM/YYYY');
+  end if;
 
   -- Todas as colunas que apontam para a paciente: chaves estrangeiras para
   -- clinica_pacientes(id) e colunas uuid chamadas paciente_id (algumas tabelas,

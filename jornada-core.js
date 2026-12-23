@@ -200,7 +200,7 @@ function avisos(pacs, cx, tratados){
     // 7d) possível cadastro duplicado
     if(dup[p.id]) add({tipo:"duplicado",sev:"info",chave:"dup|"+dup[p.id].map(x=>x.p.id).sort().join(","),dups:dup[p.id],
       titulo:`Possível cadastro duplicado: ${dup[p.id].map(x=>x.p.nome+(x.p.arquivada?" (arquivada)":"")).join(", ")}`,
-      porque:`Mesmo ${[...new Set(dup[p.id].map(x=>x.por))].join(" / ")}. Se for a mesma pessoa, junte os cadastros: agenda, pós-consulta, trilha, preparo e lançamentos ficam num cadastro só.`,acao:"juntar"});
+      porque:`Mesmo ${[...new Set(dup[p.id].map(x=>x.por))].join(" / ")}${dup[p.id].every(x=>p.nascimento && x.p.nascimento===p.nascimento)?" e mesma data de nascimento":" — confira a data de nascimento (só dá para juntar se for igual nos dois)"}. Se for a mesma pessoa, junte os cadastros: agenda, pós-consulta, trilha, preparo e lançamentos ficam num cadastro só.`,acao:"juntar"});
     // 8) cadastro incompleto
     const falta=[!p.telefone&&"telefone", !p.medico_responsavel_id&&"médico responsável", !p.consentimento_em&&"consentimento LGPD"].filter(Boolean);
     if(falta.length) add({tipo:"cadastro",sev:"info",chave:"cadastro|"+falta.join(","),titulo:`Cadastro sem ${falta.join(" e ")}`,
@@ -290,9 +290,10 @@ function separar(pacs, cx, tratados){ const ativas=[], revisar=[], arquivadas=[]
   return {ativas, revisar, arquivadas}; }
 /* ===== CADASTROS DUPLICADOS (mesmo nome ou mesmo telefone) ===== */
 const telN=(t)=>{ const d=String(t||"").replace(/\D/g,""); return d.length>=8 ? d.slice(-8) : ""; };
+// nome/telefone iguais, mas nascimentos diferentes (os dois preenchidos) = homônimas, não é duplicado
 function duplicados(pacs){ const n={}, t={}, out={};
   pacs.forEach(p=>{ const a=norm(p.nome); if(a) (n[a]=n[a]||[]).push(p); const b=telN(p.telefone); if(b) (t[b]=t[b]||[]).push(p); });
-  const marca=(g,por)=>{ if(g.length<2) return; g.forEach(p=>{ (out[p.id]=out[p.id]||[]); g.forEach(o=>{ if(o.id===p.id) return; const j=out[p.id].find(x=>x.p.id===o.id); if(!j) out[p.id].push({p:o,por}); else if(j.por!==por) j.por="nome e telefone"; }); }); };
+  const marca=(g,por)=>{ if(g.length<2) return; g.forEach(p=>{ g.forEach(o=>{ if(o.id===p.id || (p.nascimento && o.nascimento && p.nascimento!==o.nascimento)) return; (out[p.id]=out[p.id]||[]); const j=out[p.id].find(x=>x.p.id===o.id); if(!j) out[p.id].push({p:o,por}); else if(j.por!==por) j.por="nome e telefone"; }); }); };
   Object.values(n).forEach(g=>marca(g,"nome")); Object.values(t).forEach(g=>marca(g,"telefone"));
   return out; }
 /* ===== ESTOQUE × AGENDA =====

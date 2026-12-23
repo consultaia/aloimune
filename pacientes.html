@@ -30,7 +30,7 @@
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-pt.js"></script>
-<script src="jornada-core.js?v=7"></script>
+<script src="jornada-core.js?v=8"></script>
 
 <style>
   :root{
@@ -378,7 +378,7 @@ function App(){
                       {id:"g14",paciente_id:"m",data:D(5),hora:"08:30",tipo:"Intralipid",status:"agendado",profissional:"Dra. Marina Alves"},
                       {id:"g15",paciente_id:"o",data:D(-300),hora:"10:00",tipo:"Consulta",status:"realizado"}]);
       setPacs(l=>[...l,{id:"m",nome:"Marta Oliveira",telefone:"75 99111-2222",medico_responsavel_id:"p1",compartilhada:true,etapa:"tratamento",consentimento_em:"2026-08-01T10:00:00Z",cidade:"Feira de Santana",de_fora:true},
-                       {id:"n",nome:"Ana Paula Souza",telefone:"71 99999-0000",compartilhada:true,etapa:"primeira_consulta",criado_em:D(-3)+"T10:00:00Z"},
+                       {id:"n",nome:"Ana Paula Souza",nascimento:"1990-03-12",telefone:"71 99999-0000",compartilhada:true,etapa:"primeira_consulta",criado_em:D(-3)+"T10:00:00Z"},
                        {id:"o",nome:"Odete Campos",telefone:"71 94444-5555",medico_responsavel_id:"p2",compartilhada:true,etapa:"investigacao",consentimento_em:"2026-01-01T10:00:00Z",criado_em:D(-320)+"T10:00:00Z"},
                        {id:"q",nome:"Quésia Andrade",telefone:"71 93333-6666",medico_responsavel_id:"p2",compartilhada:true,etapa:"investigacao",criado_em:D(-400)+"T10:00:00Z"}]);
       setReal(l=>[...l,{id:"r20",paciente_id:"m",data:D(-40),procedimento:"Consulta"},{id:"r21",paciente_id:"m",data:D(-25),procedimento:"Crossmatch"}]);
@@ -1335,13 +1335,17 @@ function JuntarModal({ p, outros, pacs, cx, profNome, onClose, onJuntar }){
   const [fica,setFica]=useState(null); const ficaId=fica && par.some(x=>x.id===fica) ? fica : padrao;
   const pal=norm(q).split(" ").filter(w=>w.length>=2), dig=q.replace(/\D/g,"");
   const achou=(pal.length||dig.length>=4) ? pacs.filter(x=>x.id!==p.id && ((pal.length && pal.every(w=>norm(x.nome).includes(w))) || (dig.length>=4 && String(x.telefone||"").replace(/\D/g,"").includes(dig)))).slice(0,15) : [];
-  const go=async()=>{ const f=par.find(x=>x.id===ficaId), s=par.find(x=>x.id!==ficaId);
+  // nome igual não basta (homônimas): só junta com a mesma data de nascimento nos dois
+  const nascOk=outro && p.nascimento && outro.nascimento && p.nascimento===outro.nascimento;
+  const nascMsg=!outro ? "" : (!p.nascimento || !outro.nascimento) ? `Falta a data de nascimento em ${[p,outro].filter(x=>!x.nascimento).map(x=>"“"+x.nome+"”"+(x.telefone?" ("+x.telefone+")":"")).join(" e ")}. Para juntar, os dois cadastros precisam ter a data de nascimento preenchida e igual — preencha em Editar cadastro e volte aqui.` : !nascOk ? `As datas de nascimento são diferentes (${fmtD(p.nascimento)} e ${fmtD(outro.nascimento)}): são pessoas diferentes com o mesmo nome. Não junte.` : "";
+  const go=async()=>{ if(!nascOk) return; const f=par.find(x=>x.id===ficaId), s=par.find(x=>x.id!==ficaId);
     if(!window.confirm(`Juntar os cadastros?\n\nFica: ${f.nome}${f.telefone?" · "+f.telefone:""}\nSai: ${s.nome}${s.telefone?" · "+s.telefone:""}\n\nTudo do cadastro que sai passa para o que fica. Não dá para desfazer.`)) return;
     setBusy(true); setErr(""); const e=await onJuntar(f,s); setBusy(false); if(e) setErr(e); };
   const Card=({x})=>{ const r=resumo(x), on=x.id===ficaId;
     return <label className={"jt-c"+(on?" on":"")}>
       <div style={{display:"flex",gap:8,alignItems:"flex-start"}}><input type="radio" name="jt-fica" checked={on} onChange={()=>setFica(x.id)} style={{marginTop:3}} />
         <div style={{minWidth:0}}><b>{x.nome}</b>{x.arquivada && <span className="chip" style={{marginLeft:6}}>arquivada</span>}
+          <div className="jt-m">Nascimento: <b style={{color:x.nascimento && (!outro || x.nascimento===(x.id===p.id?outro:p).nascimento) ? "var(--ink)" : "var(--bad)"}}>{x.nascimento?fmtD(x.nascimento):"não preenchido"}</b></div>
           <div className="jt-m">{x.telefone||"sem telefone"} · {x.medico_responsavel_id?profNome(x.medico_responsavel_id):"sem médico"}{x.criado_em?" · cadastrada em "+fmtD(String(x.criado_em).slice(0,10)):""}</div></div></div>
       <div className="jt-n">{r.ag} horário(s) · {r.pos} pós-consulta · {r.feitas} etapa(s) feita(s) · {r.prep} item(ns) de preparo · {r.nt} lançamento(s)</div>
       <div className={"jt-tag "+(on?"fica":"sai")}>{on?"✓ Fica este cadastro":"Sai — tudo dele passa para o outro"}</div>
@@ -1354,18 +1358,19 @@ function JuntarModal({ p, outros, pacs, cx, profNome, onClose, onJuntar }){
         <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Nome ou telefone…" style={{width:"100%"}} autoFocus />
         <div className="tri-l" style={{marginTop:10}}>
           {achou.length===0 ? <div className="empty" style={{padding:12}}>{q?"Nenhum cadastro encontrado.":"Digite para buscar."}</div> : achou.map(x=>(
-            <div key={x.id} className="tri-r"><div style={{flex:1,minWidth:0}}><b>{x.nome}</b><div style={{fontSize:11.5,color:"var(--muted)"}}>{x.telefone||"sem telefone"}{x.arquivada?" · arquivada":""}</div></div>
+            <div key={x.id} className="tri-r"><div style={{flex:1,minWidth:0}}><b>{x.nome}</b><div style={{fontSize:11.5,color:"var(--muted)"}}>{x.telefone||"sem telefone"} · nasc. {x.nascimento?fmtD(x.nascimento):"—"}{x.arquivada?" · arquivada":""}</div></div>
               <button className="btn btn-primary btn-sm" onClick={()=>setOutro(x)}>Escolher</button></div>))}
         </div></> : <>
         {outros && outros.length>1 && <div className="field" style={{marginTop:10}}><label>Outro cadastro</label>
           <select value={outro.id} onChange={e=>setOutro(outros.find(x=>x.id===e.target.value))}>{outros.map(x=><option key={x.id} value={x.id}>{x.nome}{x.telefone?" · "+x.telefone:""}</option>)}</select></div>}
         <div style={{fontSize:13,color:"var(--muted)",margin:"10px 0"}}>Marque qual cadastro <b>fica</b>. Agenda, pós-consulta, pendências, trilha, preparo, lançamentos, evoluções e procedimentos do outro passam para ele; telefone, e-mail, médico e LGPD que estiverem vazios são completados. O outro cadastro é apagado.</div>
         <div className="jt-g">{par.map(x=><Card key={x.id} x={x} />)}</div>
+        {nascMsg && <div className="rp-err">🎂 {nascMsg}</div>}
         {err && <div className="rp-err">{err}</div>}
         <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap",marginTop:14}}>
           {outros && outros.length ? <span /> : <button className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>setOutro(null)}>← Escolher outro</button>}
           <div style={{display:"flex",gap:8}}><button className="btn btn-ghost btn-sm" onClick={onClose}>Cancelar</button>
-            <button className="btn btn-primary btn-sm" disabled={busy} onClick={go}>{busy?"Juntando…":"👯 Juntar cadastros"}</button></div>
+            <button className="btn btn-primary btn-sm" disabled={busy || !nascOk} title={nascOk?"":"Só dá para juntar com a mesma data de nascimento"} onClick={go}>{busy?"Juntando…":"👯 Juntar cadastros"}</button></div>
         </div></>}
     </div></div></div>;
 }
