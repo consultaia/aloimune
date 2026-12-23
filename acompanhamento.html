@@ -11,13 +11,16 @@
      • Equipe (funcionário, recepção, médico): "Novo acompanhamento" — paciente,
        telefone, data da consulta, próximo passo, prazo, responsável, situação,
        observações. Funcionário vê/corrige só os que ele registrou.
-     • Gestor: "Panorama" (atrasados, para hoje, próximos dias, quem já está
+     • Gestor: "Visão geral" (atrasados, para hoje, próximos dias, quem já está
        agendado na Agenda, por responsável e por próximo passo) e
        "Acompanhamentos" (ver/editar tudo, mudar situação, histórico, CSV).
      • Botão "Copiar para WhatsApp" gera o texto no mesmo formato do formulário.
      Rode acompanhamento-schema.sql no Supabase antes.
      ?demo=1 => dados fictícios, nada salvo (&papel=funcionario para ver a tela
      da equipe).
+     Dentro de Pacientes (aba Pós-consulta) esta página abre num quadro:
+     ?aba=novo&embed=1&paciente=…&paciente_id=…&telefone=… abre direto no formulário,
+     já preenchido, e avisa a página de fora quando salva (postMessage).
      ========================================================================== -->
 <script>
   const SUPABASE_URL = "https://lnzvkfbcpnfmfvbdafab.supabase.co";
@@ -85,7 +88,7 @@
   .stick{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:14px 0 4px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .sit{font:inherit;font-size:12.5px;font-weight:600;padding:4px 8px;border-radius:8px;border:1px solid var(--line)}
   .sit.pendente{background:var(--warn-bg);color:var(--warn);border-color:#F0DDB0} .sit.em_andamento{background:var(--blue-bg);color:var(--blue);border-color:#C9DBF0} .sit.concluido{background:var(--ok-bg);color:var(--ok);border-color:#CDE7DD}
-  /* panorama */
+  /* visão geral */
   .kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:inherit}
   .kpi:hover{border-color:var(--primary)} .kpi .v{font-family:"Space Grotesk";font-size:26px;font-weight:700} .kpi .l{font-size:12.5px;color:var(--muted);margin-top:2px}
@@ -120,6 +123,10 @@ const _dl=(d)=>{const x=new Date(d);x.setMinutes(x.getMinutes()-x.getTimezoneOff
 const { useState, useEffect, useMemo, useRef } = React;
 const DEMO_URL = /[?&]demo=1/.test(location.search); // ?demo=1 => modo demonstração (dados fictícios, nada salvo)
 const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && !DEMO_URL) ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const URL_P = new URLSearchParams(location.search);
+const EMBED = URL_P.get("embed")==="1"; // aberto num quadro dentro de Pacientes
+// avisa Pacientes (página de fora) que um pós-consulta foi salvo, para atualizar a lista sem recarregar
+const avisarFora=(a)=>{ try{ if(window.parent && window.parent!==window) window.parent.postMessage({tipo:"aloimune-acomp-salvo", a}, location.origin); }catch(_){ } };
 
 /* ---------------- as perguntas do formulário ---------------- */
 const PASSOS=[
@@ -225,7 +232,8 @@ function App(){
   const [papel,setPapel]=useState(undefined); const [uid,setUid]=useState(null); const [meuNome,setMeuNome]=useState("");
   const [acs,setAcs]=useState([]); const [ags,setAgs]=useState([]); const [pacs,setPacs]=useState([]); const [nomesResp,setNomesResp]=useState([]);
   const [loading,setLoading]=useState(true); const [erro,setErro]=useState("");
-  const [aba,setAba]=useState(null); const [sel,setSel]=useState(null); const [prefill,setPrefill]=useState(null);
+  const [aba,setAba]=useState(()=>URL_P.get("aba")||null); const [sel,setSel]=useState(null);
+  const [prefill,setPrefill]=useState(()=> URL_P.get("paciente") ? { paciente:URL_P.get("paciente"), paciente_id:URL_P.get("paciente_id")||null, telefone:URL_P.get("telefone")||"", data_consulta:hojeStr() } : null);
   const [filtro,setFiltro]=useState({busca:"",situacao:"abertos",passo:"",resp:"",prazo:""});
 
   async function load(){
@@ -261,7 +269,7 @@ function App(){
   const ehGestor=papel==="gestor";
 
   const abas = veTudo
-    ? [["panorama","Panorama"],["lista","Acompanhamentos"],...(podeCriar?[["novo","Novo acompanhamento"]]:[])]
+    ? [["panorama","Visão geral"],["lista","Acompanhamentos"],...(podeCriar?[["novo","Novo acompanhamento"]]:[])]
     : [["novo","Novo acompanhamento"],["lista","Meus acompanhamentos"]];
   const abaAtual = aba && abas.some(x=>x[0]===aba) ? aba : abas[0][0];
 
@@ -290,7 +298,7 @@ function App(){
       const r= id ? await sb.from("clinica_acompanhamentos").update(p).eq("id",id).select().single()
                   : await sb.from("clinica_acompanhamentos").insert(p).select().single();
       if(r.error) return r.error.message + (/proximos_passos|column|schema cache/i.test(r.error.message) ? " — rode de novo o acompanhamento-schema.sql no Supabase." : "");
-      setAcs(prev=> id ? prev.map(x=>x.id===id?r.data:x) : [r.data,...prev]);
+      setAcs(prev=> id ? prev.map(x=>x.id===id?r.data:x) : [r.data,...prev]); avisarFora(r.data);
       // o banco liga à paciente (ou cria o cadastro): recarrega a lista de pacientes se apareceu uma nova
       if(r.data.paciente_id && !pacs.some(x=>x.id===r.data.paciente_id)){
         const pp=await sb.from("clinica_pacientes").select("id,nome,telefone").eq("ativo",true).order("nome").limit(5000); if(!pp.error) setPacs(pp.data||[]); }
@@ -299,7 +307,7 @@ function App(){
     const old=acs.find(x=>x.id===id)||{};
     const novo={...old,...p, id:id||("n"+Date.now()), criado_por:old.criado_por||uid, criado_por_nome:old.criado_por_nome||meuNome, criado_em:old.criado_em||new Date().toISOString(),
       atualizado_em:new Date().toISOString(), concluido_em: p.situacao==="concluido" ? (old.concluido_em||new Date().toISOString()) : null, ativo:true};
-    setAcs(prev=> id ? prev.map(x=>x.id===id?novo:x) : [novo,...prev]);
+    setAcs(prev=> id ? prev.map(x=>x.id===id?novo:x) : [novo,...prev]); avisarFora(novo);
     return {ok:true, a:novo};
   }
   async function mudarSituacao(a, situacao){
@@ -322,20 +330,20 @@ function App(){
   const comum={ agDe, podeEditar, onAbrir:setSel, onSituacao:mudarSituacao };
   return (
     <div className="wrap">
-      <div className="top">
+      {!EMBED && <div className="top">
         <div><h1>Acompanhamento pós-consulta</h1>
           <p>{veTudo ? "Próximo passo de cada paciente, prazo, responsável e situação — e quem já está na agenda." : "Registre o próximo passo de cada paciente depois da consulta."}</p></div>
         <span className={"mode "+(sb?"live":"demo")}>{sb?"● Conectado ao Supabase":"○ Modo demo — nada é salvo"}</span>
-      </div>
+      </div>}
       {erro && <div className="lock">Não consegui ler os acompanhamentos: {erro}.{/relation|does not exist|schema cache|column/i.test(erro) && <> Rode <b>acompanhamento-schema.sql</b> no Supabase (SQL Editor).</>}</div>}
-      <div className="tabs">
+      {!EMBED && <div className="tabs">
         {abas.map(([k,n])=>(
           <button key={k} className={abaAtual===k?"on":""} onClick={()=>setAba(k)}>{n}
             {k==="panorama" && atrasados>0 && <span className="badge bad">{atrasados}</span>}
           </button>))}
-      </div>
+      </div>}
 
-      {abaAtual==="panorama" && <Panorama acs={acs} ags={ags} irPara={irPara} {...comum} />}
+      {abaAtual==="panorama" && <VisaoGeral acs={acs} ags={ags} irPara={irPara} {...comum} />}
       {abaAtual==="lista" && <Lista acs={veTudo?acs:acs.filter(a=>a.criado_por===uid)} veTudo={veTudo} filtro={filtro} setFiltro={setFiltro} responsaveis={responsaveis} {...comum} />}
       {abaAtual==="novo" && <Novo prefill={prefill} limparPrefill={()=>setPrefill(null)} pacs={pacs} acs={acs} resp={resp} onSalvar={salvar} onAbrir={setSel} agDe={agDe} />}
 
@@ -346,8 +354,8 @@ function App(){
   );
 }
 
-/* ================================================================== PANORAMA (gestor) */
-function Panorama({ acs, ags, agDe, irPara, onAbrir, onSituacao, podeEditar }){
+/* ================================================================== VISÃO GERAL (gestor) */
+function VisaoGeral({ acs, ags, agDe, irPara, onAbrir, onSituacao, podeEditar }){
   const h=hojeStr();
   const ab=acs.filter(aberto);
   const atras=ab.filter(a=>a.prazo && a.prazo<h), hoje=ab.filter(a=>a.prazo===h), semana=ab.filter(a=>a.prazo>h && a.prazo<=addD(h,7));

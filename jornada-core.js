@@ -52,7 +52,7 @@ function calcTrilha(p, cx){
   if(cons && ets[0] && !feitos[ets[0].id]) feitos[ets[0].id]={data:cons,origem:"Pós-consulta (Forms) de "+fmtD(cons)};
   meusAc.forEach(x=>{
     if(x.situacao==="concluido"){ const d=String(x.concluido_em||x.data_agendada||x.prazo||"").slice(0,10);
-      if(d && d<=h) passosE(x).forEach(e=>{ if(!feitos[e.id]) feitos[e.id]={data:d,origem:"Pós-consulta concluído (Acompanhamento)"}; }); return; }
+      if(d && d<=h) passosE(x).forEach(e=>{ if(!feitos[e.id]) feitos[e.id]={data:d,origem:"Pós-consulta concluído"}; }); return; }
     if(x.data_agendada) passosE(x).forEach(e=>{ if(feitos[e.id]) return;
       if(x.data_agendada>=h){ if(!agds[e.id]||x.data_agendada<agds[e.id].data) agds[e.id]={data:x.data_agendada,origem:"Forms: data agendada"+(x.responsavel?" · "+x.responsavel:"")}; }
       else if(!pend[e.id]) pend[e.id]={data:x.data_agendada,origem:"Forms: estava agendado para "+fmtD(x.data_agendada)+" — confirme se foi feito"}; });
@@ -155,7 +155,7 @@ function avisos(pacs, cx, tratados){
       const passos=(Array.isArray(x.proximos_passos)?x.proximos_passos:[]).map(k=>k==="outro"?(x.proximo_passo_outro||"Outro"):(PASSO_H[k]||k));
       if(passos.length && passos.every(n=>{ const e=etapaDe(n,cx.etapas); return e && t.cel[e.id]; })) return; // já aparece na trilha
       add({tipo:"pos_vencido",sev:"bad",chave:"pos|"+(x.id||x.prazo),ref:x.prazo,titulo:`Pós-consulta vencido: ${passos.join(" + ")||"próximo passo"}`,
-        porque:`Prazo ${dd(x.prazo)}${x.responsavel?" · responsável "+x.responsavel:""}. Continua "${x.situacao==="em_andamento"?"em andamento":"pendente"}" no Acompanhamento.`,acao:"contato"}); });
+        porque:`Prazo ${dd(x.prazo)}${x.responsavel?" · responsável "+x.responsavel:""}. Continua "${x.situacao==="em_andamento"?"em andamento":"pendente"}" no Pós-consulta.`,acao:"contato"}); });
     // 5) pendências vencidas (exame, resultado, retorno…)
     (cx.pends||[]).filter(x=>x.paciente_id===p.id && x.status==="aberta" && x.vencimento && x.vencimento<h && !String(x.descricao||"").startsWith("Pós-consulta: ")).forEach(x=>
       add({tipo:"pendencia",sev:"bad",chave:"pend|"+x.id,ref:x.vencimento,pend:x,titulo:`Pendência vencida: ${PEND_NOME[x.tipo]||x.tipo}${x.descricao?" · "+x.descricao:""}`,
@@ -174,7 +174,7 @@ function avisos(pacs, cx, tratados){
     if(ultCons && diasEntre(ultCons.data,h)>=2 && diasEntre(ultCons.data,h)<=45 &&
        !(cx.acompTodos||cx.acomp||[]).some(x=>mesmaPac(x,p) && (x.data_consulta||String(x.criado_em||"").slice(0,10))>=ultCons.data))
       add({tipo:"sem_pos",sev:"warn",chave:"sem_pos|"+ultCons.data,ref:ultCons.data,titulo:`Consulta de ${dd(ultCons.data)} sem pós-consulta`,
-        porque:`${ultCons.tipo||"Consulta"}${ultCons.profissional?" com "+ultCons.profissional:""} foi realizada, mas ninguém registrou o próximo passo no Acompanhamento.`,acao:"acompanhamento"});
+        porque:`${ultCons.tipo||"Consulta"}${ultCons.profissional?" com "+ultCons.profissional:""} foi realizada, mas ninguém registrou o próximo passo no pós-consulta.`,acao:"acompanhamento"});
     // 7) parada
     if(!L.some(x=>x.sev==="bad") && !t.semConduta && !futuro && ultMov && diasEntre(ultMov,h)>=60 && t.st!=="fim")
       add({tipo:"parada",sev:"warn",chave:"parada|"+ultMov,ref:ultMov,titulo:`Sem movimento há ${diasEntre(ultMov,h)} dias`,
@@ -309,5 +309,55 @@ function estoqueAlertas(pacs, cx){ const h=hojeStr(), fim=addD(h,14), ets=cx.eta
     if(tem < pre.length) out.push({sev:"bad",insumo:i,etapa:e,tem,precisa:pre.length,pacs:pre,titulo:`${i.nome}: ${tem} ${i.unidade||"un"} em estoque para ${pre.length} ${e.nome} marcado(s) até ${dd(fim)}`,porque:`Primeira: ${pre[0].p.nome} em ${dd(pre[0].data)}. Compre/reponha antes.`});
     else if(min && tem-pre.length < min) out.push({sev:"warn",insumo:i,etapa:e,tem,precisa:pre.length,pacs:pre,titulo:`${i.nome}: depois dos ${pre.length} ${e.nome} marcados sobra ${tem-pre.length} ${i.unidade||"un"} (abaixo do mínimo)`,porque:"Já dá para programar a reposição."}); });
   return out; }
-window.JORNADA={ ultimaNota:(p,cx)=>(cx.notas||[]).filter(n=>n.paciente_id===p.id).sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em)))[0]||null, voltou, semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
+/* ===== HOJE (aba padrão de Pacientes e cartão da home) =====
+   Todo aviso de avisos() cai em UMA seção — nada se perde:
+     vem      cartões de quem vem hoje/amanhã (preparo e confirmação daquela vinda ficam no cartão)
+     ligar    contato com a paciente: pós-consulta vencendo/vencido, falta sem remarcar, já dá para agendar, confirmar presença, cobrar preparo
+     resolver trabalho interno: sem conduta, etapa atrasada, horário sem baixa, pendência vencida, consulta sem pós-consulta
+     prox     o que vence nos próximos dias e ainda não pede ligação
+     ajustes  cadastro (telefone, médico, LGPD) e possíveis duplicados
+   n = os números do topo da aba Hoje — a home usa exatamente os mesmos. */
+const SEC_TIPO={ sem_conduta:"resolver", atrasado:"resolver", sem_baixa:"resolver", pendencia:"resolver", sem_pos:"resolver",
+  faltou:"ligar", pos_vencido:"ligar", planejar:"ligar", agendar:"ligar", confirmar:"ligar", preparo:"ligar", parada:"ligar", aguardando:"ligar",
+  pend_vence:"prox", cadastro:"ajustes", duplicado:"ajustes" };
+function secaoAviso(a){
+  if(a.tipo==="pend_vence") return String(a.chave||"").startsWith("posv|") ? "ligar" : "prox";
+  if(a.tipo==="preparo" && (a.sev==="prox"||a.sev==="info")) return "prox";
+  return SEC_TIPO[a.tipo]||"resolver"; }
+const ATRASADA_TIPOS=["atrasado","sem_baixa","pendencia"];
+function hoje(pacs, cx, tratados){
+  const h=hojeStr(), am=addD(h,1), lista=avisos(pacs,cx,tratados), vem=[];
+  pacs.forEach(p=>{ if(p.etapa==="gestante" || fora(p,cx) || ehAntiga(p,cx,tratados)) return;
+    const t=calcTrilha(p,cx), prep=preparoDe(p,cx), dias={};
+    (cx.ags||[]).filter(a=>mesmaPac(a,p) && (a.data===h||a.data===am) && !["cancelado","faltou","realizado"].includes(a.status)).forEach(a=>{ dias[a.data]=1;
+      vem.push({p,t,data:a.data,hora:a.hora||"",oque:a.tipo||"Atendimento",profissional:a.profissional||"",confirmado:a.status==="confirmado",ag:a,falta:prep.falta,av:[]}); });
+    // etapa agendada pelo Forms para hoje/amanhã sem horário na Agenda
+    (cx.etapas||[]).forEach(e=>{ const c=t.cel[e.id]; if(c && c.st==="agendado" && (c.data===h||c.data===am) && !dias[c.data] && String(c.origem||"").startsWith("Forms")){ dias[c.data]=1;
+      vem.push({p,t,data:c.data,hora:c.hora||"",oque:e.nome,profissional:"",confirmado:false,semAgenda:true,falta:prep.falta,av:[]}); } }); });
+  vem.sort((a,b)=>(a.data+(a.hora||"99")).localeCompare(b.data+(b.hora||"99")) || a.p.nome.localeCompare(b.p.nome));
+  const S={ligar:[],resolver:[],prox:[],ajustes:[]};
+  lista.forEach(a=>{ if((a.tipo==="preparo"||a.tipo==="confirmar") && a.ref){ const card=vem.find(v=>v.p.id===a.p.id && v.data===a.ref); if(card){ card.av.push(a); a.secao="vem"; return; } }
+    a.secao=a.secaoOrig=secaoAviso(a); });
+  // a paciente aparece num cartão só, na seção mais urgente (Resolver > Ligar > Próximos), com todos os avisos dela juntos
+  const dest={}; const RK={resolver:0,ligar:1,prox:2};
+  lista.forEach(a=>{ if(a.secao==="vem"||a.secao==="ajustes") return; const d=dest[a.p.id]; if(!d || RK[a.secao]<RK[d]) dest[a.p.id]=a.secao; });
+  lista.forEach(a=>{ if(a.secao==="vem") return; if(a.secao!=="ajustes") a.secao=dest[a.p.id]; S[a.secao].push(a); });
+  const pid=(l)=>new Set(l.map(x=>x.p.id)).size;
+  // atrasadas / sem conduta: PACIENTES, pela mesma regra dos filtros de "Todas as pacientes" (situacao)
+  const sit={}; pacs.forEach(p=>{ if(fora(p,cx) || ehAntiga(p,cx,tratados)) return; sit[p.id]=situacao(p,cx).k; });
+  const ids=(k)=>Object.keys(sit).filter(id=>sit[id]===k);
+  return { vem, ...S, todos:lista, sit, n:{ vem:pid(vem), ligar:pid(S.ligar), resolver:pid(S.resolver), semConduta:ids("conduta").length, atrasadas:ids("atrasada").length, total:lista.length,
+    faltaPreparo:pid(vem.filter(v=>v.falta.length)) } };
+}
+/* situação da paciente — o mesmo rótulo em todas as telas (Hoje, Todas as pacientes, ficha, home) */
+function situacao(p, cx, t0){ const t=t0||calcTrilha(p,cx), nFalta=preparoDe(p,cx).falta.length;
+  if(p.etapa==="gestante") return {k:"alta",txt:"Gestante / alta",cls:""};
+  if(!t || !t.prox) return {k:"alta",txt:"Trilha concluída",cls:""};
+  if(t.st==="atrasado") return {k:"atrasada",txt:"Atrasada",cls:"bad"};
+  if(t.semConduta) return {k:"conduta",txt:"Sem conduta",cls:"bad"};
+  if(nFalta>0) return {k:"preparo",txt:"Falta preparo",cls:"warn"};
+  if(t.st==="agendado") return {k:"agendada",txt:"Agendada",cls:"blue"};
+  return {k:"emdia",txt:"Em dia",cls:"ok"};
+}
+window.JORNADA={ hoje, situacao, secaoAviso, ATRASADA_TIPOS, ultimaNota:(p,cx)=>(cx.notas||[]).filter(n=>n.paciente_id===p.id).sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em)))[0]||null, voltou, semana, preparoDe, proximaVinda, janelaPreparo, ultimoMov, ehAntiga, separar, duplicados, estoqueAlertas, DIAS_ANTIGA, fmtD,  TRILHA_PADRAO, PASSO_H, norm, etapaDe, mesmaPac, calcTrilha, avisos, contatosDe, hojeStr, addD };
 })();

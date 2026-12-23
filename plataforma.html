@@ -40,7 +40,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-pt.js"></script>
 <script src="datas-comemorativas.js"></script>
-<script src="jornada-core.js?v=5"></script>
+<script src="jornada-core.js?v=6"></script>
 
 <style>
   :root{
@@ -175,7 +175,8 @@ const VERSAO_PLATAFORMA="v19.10";
 const SUPORTE_WHATSAPP = "5571982074343";
 // "c" muda a cada vez que a plataforma é aberta/atualizada: os módulos sempre vêm da versão mais nova
 const CARGA = Date.now().toString(36);
-const withV = (src)=> src + (src.includes("?")?"&":"?") + "v=" + encodeURIComponent(VERSAO_PLATAFORMA) + "&c=" + CARGA;
+// a âncora (#posconsulta…) fica no fim, depois dos parâmetros de versão
+const withV = (src0)=>{ const [src,hash]=String(src0).split("#"); return src + (src.includes("?")?"&":"?") + "v=" + encodeURIComponent(VERSAO_PLATAFORMA) + "&c=" + CARGA + (hash?"#"+hash:""); };
 const linkSuporte = (msg)=> SUPORTE_WHATSAPP ? `https://wa.me/${SUPORTE_WHATSAPP}?text=${encodeURIComponent(msg||"Olá! Preciso de ajuda com a plataforma da clínica.")}` : null;
 console.log("PLATAFORMA "+VERSAO_PLATAFORMA);
 const configurado = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -207,11 +208,15 @@ const MODULOS = [
   { key:"acessos",      nome:"Acessos",    src:"acessos.html",         ic:"key", soloGestor:true },
   { key:"profissionais",nome:"Profissionais", src:"profissionais.html", ic:"steth" },
   { key:"pacientes",    nome:"Pacientes",  src:"pacientes.html",      ic:"user" },
-  { key:"acompanhamento", nome:"Acompanhamento", src:"acompanhamento.html", ic:"form" },
   { key:"agenda",       nome:"Agenda",     src:"agenda.html",          ic:"calendar" },
   { key:"datas",        nome:"Datas e eventos", src:"datas.html",     ic:"star" },
   { key:"dri",          nome:"Dri · WhatsApp", src:"whatsapp.html",    ic:"chat" },
   { key:"apresentacao", nome:"Apresentação", src:"apresentacao.html",  ic:"slides" },
+];
+// o pós-consulta (antigo módulo Acompanhamento) agora fica dentro de Pacientes; estes atalhos não aparecem no menu
+const ATALHOS = [
+  { key:"posconsulta",    nome:"Pacientes · Pós-consulta", src:"pacientes.html#posconsulta", ic:"form" },
+  { key:"acompanhamento", nome:"Pacientes · Pós-consulta", src:"pacientes.html#posconsulta", ic:"form" },
 ];
 
 function Icon({ name }){
@@ -380,10 +385,10 @@ function Home({ onAbrir, papel }){
           ags:ag.data||[], acomp:acs.filter(x=>x.situacao!=="concluido"), acompTodos:acs, pends:(pen&&pen.data)||[],
           preparo:jPp.error?[]:(jPp.data||[]), tratados:jAv.error?[]:(jAv.data||[]), insumos:ins.error?[]:(ins.data||[]), lotes:lot.error?[]:(lot.data||[]), notas:jNt.error?[]:(jNt.data||[]) };
         const sep=J.separar((jPac.data||[]), cx, cx.tratados);
-        const l=J.avisos(sep.ativas, cx, cx.tratados);
-        const pac=(sev)=>new Set(l.filter(a=>a.sev===sev).map(a=>a.p.id)).size;
-        const prep=new Set(l.filter(a=>a.tipo==="preparo" && (a.sev==="bad"||a.sev==="warn")).map(a=>a.p.id)).size;
-        return { bad:pac("bad"), warn:pac("warn"), nBad:l.filter(a=>a.sev==="bad").length, prep, revisar:sep.revisar.length, estoque:J.estoqueAlertas(sep.ativas,cx).filter(x=>x.sev==="bad").length }; }catch(_){ return null; } })();
+        // mesmos números do topo da aba Hoje de Pacientes (JORNADA.hoje)
+        const hj=J.hoje(sep.ativas, cx, cx.tratados);
+        const semVinc=acs.filter(x=>x.situacao!=="concluido" && !x.paciente_id).length;
+        return { n:hj.n, revisar:sep.revisar.length, semVinc, ajustes:hj.ajustes.length, estoque:J.estoqueAlertas(sep.ativas,cx).filter(x=>x.sev==="bad").length }; }catch(_){ return null; } })();
       setRes({
         jornada,
         datas,
@@ -420,11 +425,14 @@ function Home({ onAbrir, papel }){
     if(res.dri && res.dri.fila) att.push({ sev:"bad", txt:`${res.dri.fila} conversa(s) no WhatsApp esperando um atendente`, mod:"dri" });
     if(res.agenda.retornos) att.push({ sev:"bad", txt:`${res.agenda.retornos} paciente(s) com retorno vencido — ligar para remarcar`, mod:"agenda" });
     if(res.jornada){ // a jornada já inclui as pendências vencidas
-      if(res.jornada.bad) att.push({ sev:"bad", txt:`${res.jornada.bad} paciente(s) com algo urgente na jornada (etapa atrasada, falta sem remarcar, agenda sem baixa…) — ver Pacientes › Avisos`, mod:"pacientes" });
-      if(res.jornada.prep) att.push({ sev:"bad", txt:`${res.jornada.prep} paciente(s) vêm nos próximos dias com item de preparo faltando (termo, exame, pagamento…) — ver Pacientes › Avisos`, mod:"pacientes" });
-      if(res.jornada.estoque) att.push({ sev:"bad", txt:`${res.jornada.estoque} insumo(s) sem estoque para os procedimentos já marcados nos próximos 14 dias — ver Pacientes › Avisos`, mod:"pacientes" });
-      if(res.jornada.revisar) att.push({ sev:"warn", txt:`${res.jornada.revisar} paciente(s) sem movimento há 6+ meses para revisar (arquivar ou manter) — ver Pacientes › Panorama`, mod:"pacientes" });
-      if(res.jornada.warn) att.push({ sev:"warn", txt:`${res.jornada.warn} paciente(s) com próximo passo para resolver esta semana — ver Pacientes › Avisos`, mod:"pacientes" });
+      const n=res.jornada.n;
+      if(n.atrasadas) att.push({ sev:"bad", txt:`${n.atrasadas} paciente(s) atrasada(s) na trilha — ver Pacientes › Hoje`, mod:"pacientes" });
+      if(n.semConduta) att.push({ sev:"bad", txt:`${n.semConduta} paciente(s) sem conduta (sem próximo passo com data) — ver Pacientes › Hoje`, mod:"pacientes" });
+      if(n.faltaPreparo) att.push({ sev:"warn", txt:`${n.faltaPreparo} paciente(s) vêm hoje/amanhã com preparo faltando — ver Pacientes › Hoje`, mod:"pacientes" });
+      if(n.ligar) att.push({ sev:"warn", txt:`${n.ligar} paciente(s) para ligar hoje (pós-consulta, falta sem remarcar, confirmar presença…) — ver Pacientes › Hoje`, mod:"pacientes" });
+      if(res.jornada.estoque) att.push({ sev:"bad", txt:`${res.jornada.estoque} insumo(s) sem estoque para os procedimentos já marcados nos próximos 14 dias — ver Pacientes › Hoje › Ajustes`, mod:"pacientes" });
+      if(res.jornada.semVinc) att.push({ sev:"warn", txt:`${res.jornada.semVinc} pós-consulta(s) não vinculado(s) a uma paciente — ver Pacientes › Pós-consulta`, mod:"posconsulta" });
+      if(res.jornada.revisar) att.push({ sev:"warn", txt:`${res.jornada.revisar} paciente(s) sem movimento há 6+ meses para revisar (arquivar ou manter) — ver Pacientes › Mais › Revisar antigas`, mod:"pacientes" });
     } else if(res.pacientes && res.pacientes.venc) att.push({ sev:"bad", txt:`${res.pacientes.venc} pendência(s) de paciente vencida(s) (exame, resultado, retorno)`, mod:"pacientes" });
     else if(res.pacientes && res.pacientes.total) att.push({ sev:"warn", txt:`${res.pacientes.total} pendência(s) de paciente em aberto`, mod:"pacientes" });
   }
@@ -440,8 +448,8 @@ function Home({ onAbrir, papel }){
     if(key==="ponto") return {cls:"muted", t:"Cadastro e relatório de horas"};
     if(key==="acessos") return {cls:"muted", t:"Logins e perfis da equipe"};
     if(key==="financeiro") return {cls:"muted", t:"Receitas, despesas e resultado"};
-    if(key==="acompanhamento") return {cls:"muted", t:"Pós-consulta: próximos passos e prazos"};
-    if(key==="pacientes" && pronto && res.jornada){ const j=res.jornada; return j.bad? {cls:"bad", t:`${j.bad} paciente(s) com aviso urgente`} : j.warn? {cls:"warn", t:`${j.warn} paciente(s) para resolver esta semana`} : {cls:"ok", t:"Jornada em dia"}; }
+    if(key==="pacientes" && pronto && res.jornada){ const n=res.jornada.n; // igual ao topo da aba Hoje
+      return {cls: n.atrasadas||n.semConduta ? "bad" : n.ligar ? "warn" : "ok", t:`${n.ligar} ligar hoje · ${n.semConduta} sem conduta`}; }
     if(key==="pacientes"){ const r=pronto?res.pacientes:null; if(!r) return {cls:"muted", t:"Jornada e pendências"}; return r.venc? {cls:"bad", t:`${r.venc} pendência(s) vencida(s)`} : r.total? {cls:"warn", t:`${r.total} pendência(s) em aberto`} : {cls:"ok", t:"Sem pendências"}; }
     const r=pronto ? res[key] : null;
     if(!r) return {cls:"muted", t:"—"};
@@ -620,7 +628,7 @@ function App(){
       <><div className="bar"><span className="logo"><img src="icon-192.png" alt="Aloimune" /></span><span className="title">Área do médico</span><span className="sp"></span>{sair}</div>
       <div className="center">Seu login ainda não está vinculado a um profissional. Peça ao gestor para vincular seu cadastro.</div></>
     );
-    const mv = view==="disponibilidade" ? "disponibilidade" : view==="pacientes" ? "pacientes" : view==="acompanhamento" ? "acompanhamento" : "agenda";
+    const mv = view==="disponibilidade" ? "disponibilidade" : (view==="pacientes"||view==="acompanhamento") ? "pacientes" : "agenda";
     return (
       <>
         <div className="bar">
@@ -628,22 +636,21 @@ function App(){
           <div className="switch" style={{marginLeft:4}}>
             <button className={mv==="agenda"?"on":""} onClick={()=>setView("agenda")}>Minha agenda</button>
             <button className={mv==="pacientes"?"on":""} onClick={()=>setView("pacientes")}>Pacientes</button>
-            <button className={mv==="acompanhamento"?"on":""} onClick={()=>setView("acompanhamento")}>Acompanhamento</button>
             <button className={mv==="disponibilidade"?"on":""} onClick={()=>setView("disponibilidade")}>Minha disponibilidade</button>
           </div>
           <span className="sp"></span>{sair}
         </div>
         <iframe className="frame" allow="camera; microphone"
-          src={withV(mv==="disponibilidade" ? ("profissionais.html?meu="+meuProf.id) : mv==="pacientes" ? "pacientes.html" : mv==="acompanhamento" ? "acompanhamento.html" : ("agenda.html?profissional="+encodeURIComponent(meuProf.nome)))}
-          title={mv==="disponibilidade"?"Disponibilidade":mv==="pacientes"?"Pacientes":mv==="acompanhamento"?"Acompanhamento":"Agenda"}></iframe>
+          src={withV(mv==="disponibilidade" ? ("profissionais.html?meu="+meuProf.id) : mv==="pacientes" ? "pacientes.html" : ("agenda.html?profissional="+encodeURIComponent(meuProf.nome)))}
+          title={mv==="disponibilidade"?"Disponibilidade":mv==="pacientes"?"Pacientes":"Agenda"}></iframe>
       </>
     );
   }
 
   // FUNCIONÁRIO: inventário + agenda (só leitura).
   if(papel==="recepcionista"){
-    const opts=[...(meuProf?[{key:"minha-agenda",nome:"Minha agenda",src:"agenda.html?profissional="+encodeURIComponent(meuProf.nome),ic:"calendar"}]:[]),{key:"agenda",nome:"Agenda",src:"agenda.html",ic:"calendar"},{key:"pacientes",nome:"Pacientes · panorama",src:"pacientes.html",ic:"user"},{key:"dri",nome:"Dri · WhatsApp",src:"whatsapp.html",ic:"chat"},{key:"acompanhamento",nome:"Acompanhamento",src:"acompanhamento.html",ic:"form"},{key:"atendimentos",nome:"Atendimentos",src:"produtividade.html",ic:"chart"},{key:"profissionais",nome:"Profissionais",src:"profissionais.html",ic:"steth"},{key:"inventario",nome:"Inventário",src:"estoque.html?somente=inventario",ic:"box"}];
-    const cur=opts.find(o=>o.key===view)||opts[0];
+    const opts=[...(meuProf?[{key:"minha-agenda",nome:"Minha agenda",src:"agenda.html?profissional="+encodeURIComponent(meuProf.nome),ic:"calendar"}]:[]),{key:"agenda",nome:"Agenda",src:"agenda.html",ic:"calendar"},{key:"pacientes",nome:"Pacientes",src:"pacientes.html",ic:"user"},{key:"dri",nome:"Dri · WhatsApp",src:"whatsapp.html",ic:"chat"},{key:"atendimentos",nome:"Atendimentos",src:"produtividade.html",ic:"chart"},{key:"profissionais",nome:"Profissionais",src:"profissionais.html",ic:"steth"},{key:"inventario",nome:"Inventário",src:"estoque.html?somente=inventario",ic:"box"}];
+    const cur=opts.find(o=>o.key===view)||(view==="acompanhamento"||view==="posconsulta"?{...opts.find(o=>o.key==="pacientes"),src:"pacientes.html#posconsulta"}:opts[0]);
     return (
       <div className="shell">
         <Sidebar itens={opts} view={cur.key} onGo={setView} aberto={menu} onFechar={()=>setMenu(false)}
@@ -665,11 +672,11 @@ function App(){
           <div className="switch" style={{marginLeft:4}}>
             <button className={fv==="inventario"?"on":""} onClick={()=>setView("inventario")}>Inventário</button>
             <button className={fv==="agenda"?"on":""} onClick={()=>setView("agenda")}>Agenda</button>
-            <button className={fv==="acompanhamento"?"on":""} onClick={()=>setView("acompanhamento")}>Acompanhamento</button>
+            <button className={fv==="acompanhamento"?"on":""} onClick={()=>setView("acompanhamento")}>Lançar pós-consulta</button>
           </div>
           <span className="sp"></span>{sair}
         </div>
-        <iframe className="frame" allow="camera; microphone" src={withV(fv==="agenda" ? "agenda.html" : fv==="acompanhamento" ? "acompanhamento.html" : "estoque.html?somente=inventario")} title={fv==="agenda"?"Agenda":fv==="acompanhamento"?"Acompanhamento":"Inventário"}></iframe>
+        <iframe className="frame" allow="camera; microphone" src={withV(fv==="agenda" ? "agenda.html" : fv==="acompanhamento" ? "acompanhamento.html" : "estoque.html?somente=inventario")} title={fv==="agenda"?"Agenda":fv==="acompanhamento"?"Pós-consulta":"Inventário"}></iframe>
       </>
     );
   }
@@ -679,7 +686,7 @@ function App(){
     { key:"minha-agenda", nome:"Minha agenda", src:"agenda.html?profissional="+encodeURIComponent(meuProf.nome), ic:"calendar", meu:true },
     { key:"minha-disp",   nome:"Minha disponibilidade", src:"profissionais.html?meu="+meuProf.id, ic:"steth", meu:true },
   ] : [];
-  const mod = [...MEUS, ...MODULOS].find(m=>m.key===view);
+  const mod = [...MEUS, ...MODULOS, ...ATALHOS].find(m=>m.key===view) || MODULOS.find(m=>m.key==="pacientes");
   const itens=[{key:"home",nome:"Início",ic:"home"}, ...MEUS, ...MODULOS.filter(m=> !m.soloGestor || papel==="gestor")];
   return (
     <div className="shell">
