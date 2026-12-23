@@ -384,7 +384,7 @@ faltas as (
   union all
   -- funções usadas pelas regras de acesso e pela auditoria
   select 3, 'Falta a função', f.nome, 'criada nos SQLs da plataforma'
-    from (values ('clinica_papel_atual'), ('clinica_tg_auditar'), ('acomp_papel'), ('acomp_nome'), ('acomp_receber_forms'), ('acomp_vincular_paciente'), ('acomp_sync_pendencias'), ('acomp_etapa_sugerida'), ('acomp_norm'), ('acomp_tel'), ('preparo_buscar'), ('preparo_itens'), ('preparo_marcar'), ('preparo_resultado'), ('preparo_cidade'), ('equipe_nota'), ('equipe_notas')) f(nome)
+    from (values ('clinica_papel_atual'), ('clinica_tg_auditar'), ('acomp_papel'), ('acomp_nome'), ('acomp_receber_forms'), ('acomp_vincular_paciente'), ('acomp_sync_pendencias'), ('acomp_etapa_sugerida'), ('acomp_norm'), ('acomp_tel'), ('preparo_buscar'), ('preparo_itens'), ('preparo_marcar'), ('preparo_resultado'), ('preparo_cidade'), ('equipe_nota'), ('equipe_notas'), ('clinica_juntar_pacientes')) f(nome)
    where not exists (select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=f.nome)
   union all
   -- gatilhos que ligam o Forms à jornada e mantêm a auditoria

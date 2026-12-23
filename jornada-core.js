@@ -200,7 +200,7 @@ function avisos(pacs, cx, tratados){
     // 7d) possível cadastro duplicado
     if(dup[p.id]) add({tipo:"duplicado",sev:"info",chave:"dup|"+dup[p.id].map(x=>x.p.id).sort().join(","),dups:dup[p.id],
       titulo:`Possível cadastro duplicado: ${dup[p.id].map(x=>x.p.nome+(x.p.arquivada?" (arquivada)":"")).join(", ")}`,
-      porque:`Mesmo ${[...new Set(dup[p.id].map(x=>x.por))].join(" / ")}. Se for a mesma pessoa, continue no cadastro antigo (${dup[p.id].some(x=>x.p.arquivada)?"reative-o e ":""}arquive o novo) para o histórico não se dividir.`,acao:"cadastro"});
+      porque:`Mesmo ${[...new Set(dup[p.id].map(x=>x.por))].join(" / ")}. Se for a mesma pessoa, junte os cadastros: agenda, pós-consulta, trilha, preparo e lançamentos ficam num cadastro só.`,acao:"juntar"});
     // 8) cadastro incompleto
     const falta=[!p.telefone&&"telefone", !p.medico_responsavel_id&&"médico responsável", !p.consentimento_em&&"consentimento LGPD"].filter(Boolean);
     if(falta.length) add({tipo:"cadastro",sev:"info",chave:"cadastro|"+falta.join(","),titulo:`Cadastro sem ${falta.join(" e ")}`,

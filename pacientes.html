@@ -30,7 +30,7 @@
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-pt.js"></script>
-<script src="jornada-core.js?v=6"></script>
+<script src="jornada-core.js?v=7"></script>
 
 <style>
   :root{
@@ -112,6 +112,14 @@
   .rp-f{padding:14px 22px;background:#F7FAFB;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .rp-f .resumo{flex:1;font-size:13px;color:var(--muted);min-width:180px}
   .rp-f .btn{padding:11px 18px;font-size:14px}
+  .jt-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:600px){ .jt-g{grid-template-columns:1fr} }
+  .jt-c{display:block;border:1.5px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:#fff;min-width:0}
+  .jt-c.on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+  .jt-m{font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+  .jt-n{font-size:12.5px;margin-top:8px;color:var(--ink)}
+  .jt-tag{font-size:12px;font-weight:600;margin-top:8px}
+  .jt-tag.fica{color:var(--primary)} .jt-tag.sai{color:var(--muted)}
   .rp-err{background:var(--bad-bg);color:var(--bad);border-radius:10px;padding:10px 12px;font-size:13px;margin-top:12px}
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#12212B;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;font-weight:600;z-index:90;box-shadow:0 10px 30px rgba(0,0,0,.25)}
   .ptab{width:100%;border-collapse:collapse;font-size:13.5px} .ptab th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
@@ -237,6 +245,8 @@
 const _dl=(d)=>{const x=new Date(d);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,10);};
 
 const { useState, useEffect, useMemo, useRef } = React;
+// juntar cadastros duplicados: o botão aparece nos avisos e na ficha (só gestor e recepção)
+const JuntarCtx=React.createContext(null);
 const DEMO_URL = /[?&]demo=1/.test(location.search); // ?demo=1 => modo demonstração (dados fictícios, nada salvo)
 const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && !DEMO_URL) ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
@@ -274,7 +284,7 @@ function App(){
   const [loading,setLoading]=useState(true); const [aba,setAbaRaw]=useState(abaDaUrl); const [mais,setMais]=useState(false);
   const setAba=(k)=>{ setAbaRaw(k); setMais(false); try{ history.replaceState(null,"","#"+k); }catch(_){ } };
   useEffect(()=>{ const f=()=>setAbaRaw(abaDaUrl()); window.addEventListener("hashchange",f); return ()=>window.removeEventListener("hashchange",f); },[]);
-  const [novoPos,setNovoPos]=useState(null); const [vincular,setVincular]=useState(null);
+  const [novoPos,setNovoPos]=useState(null); const [vincular,setVincular]=useState(null); const [juntar,setJuntar]=useState(null);
   // trilha (panorama): etapas, marcações da equipe, procedimentos registrados e pós-consulta em aberto
   const [etapas,setEtapas]=useState(TRILHA_PADRAO); const [trilha,setTrilha]=useState([]); const [real,setReal]=useState([]); const [acomp,setAcomp]=useState([]);
   // avisos: contatos/decisões da coordenação sobre cada aviso
@@ -591,6 +601,29 @@ function App(){
   useEffect(()=>{ const f=(e)=>{ if(e.origin!==location.origin || !e.data || e.data.tipo!=="aloimune-acomp-salvo") return;
       if(sb) recarregarAcomp(); else if(e.data.a) trocaAcomp(e.data.a); };
     window.addEventListener("message",f); return ()=>window.removeEventListener("message",f); },[]);
+  // ---- juntar cadastros duplicados: tudo do "repetido" passa para o que fica ----
+  const podeJuntar = ["gestor","recepcionista"].includes(papel);
+  async function juntarCadastros(fica, sai){
+    if(!fica || !sai || fica.id===sai.id) return "Escolha dois cadastros diferentes.";
+    if(sb){
+      const autor=(meuProf&&meuProf.nome)||({gestor:"Gestão",recepcionista:"Recepção"})[papel]||null;
+      const r=await sb.rpc("clinica_juntar_pacientes",{ p_manter:fica.id, p_juntar:sai.id, p_autor:autor });
+      if(r.error) return /clinica_juntar_pacientes|schema cache|does not exist|Could not find/.test(r.error.message) ? "O banco ainda não tem a função de juntar cadastros. Peça para rodar o arquivo instalar-atualizacoes.sql no Supabase, projeto da Aloimune." : r.error.message;
+      await load(); if(sel && (sel.id===sai.id || sel.id===fica.id)) setSelRaw({...fica}); return null;
+    }
+    // demo: faz o mesmo só na tela
+    const troca=(l)=>l.map(x=>x.paciente_id===sai.id?{...x,paciente_id:fica.id}:x);
+    const semDupl=(l,k)=>{ const tem=new Set(l.filter(x=>x.paciente_id===fica.id).map(x=>x[k])); return troca(l.filter(x=>!(x.paciente_id===sai.id && tem.has(x[k])))); };
+    setAgs(troca); setPends(troca); setAcomp(troca); setAcompTodos(troca); setReal(troca); setTratados(troca); setMsgs(troca);
+    setTrilha(l=>semDupl(l,"etapa_id")); setPreparo(l=>semDupl(l,"chave"));
+    setNotas(l=>[{id:"nt"+Date.now(),paciente_id:fica.id,autor:"Gestão",criado_em:new Date().toISOString(),
+      texto:`Cadastro repetido juntado a este: ${sai.nome}${sai.telefone?" · "+sai.telefone:""}. Agenda, pós-consulta, trilha, preparo e lançamentos passaram para cá.`},...troca(l)]);
+    setPacs(l=>l.filter(x=>x.id!==sai.id).map(x=>{ if(x.id!==fica.id) return x; const m={...x};
+      Object.keys(sai).forEach(k=>{ if(["id","nome","criado_em","arquivada","arquivada_em","arquivada_motivo","etapa","obs_adm"].includes(k)) return; if((m[k]==null||m[k]==="") && sai[k]!=null) m[k]=sai[k]; });
+      m.de_fora=!!(x.de_fora||sai.de_fora); if(!(x.arquivada&&sai.arquivada)){ m.arquivada=false; m.arquivada_em=null; m.arquivada_motivo=null; } return m; }));
+    if(sel && sel.id===sai.id) setSelRaw({...fica});
+    return null;
+  }
   async function salvarEtapas(lista, removidas){
     if(sb){
       if(semTrilha) return MSG_SEM_TRILHA;
@@ -606,6 +639,7 @@ function App(){
   }
 
   return (
+    <JuntarCtx.Provider value={podeJuntar ? ((p,outros)=>setJuntar({p,outros})) : null}>
     <div className="wrap">
       <div className="top">
         <div><h1>Pacientes</h1><p>Cadastro, pendências e retornos — sem prontuário</p></div>
@@ -736,7 +770,10 @@ function App(){
         onCadastrar={async()=>{ const e=await cadastrarEVincular(vincular); if(!e) setVincular(null); return e; }} />}
       {triagem && <TriagemModal lista={sep.revisar} profNome={profNome} onClose={()=>setTriagem(false)} onArquivar={arquivar} onManter={manter} onPac={(p)=>{ setTriagem(false); setSel(p); }} />}
       {editEtapas && <EtapasEditor etapas={etapas} onClose={()=>setEditEtapas(false)} onSave={salvarEtapas} />}
+      {juntar && <JuntarModal p={pacs.find(x=>x.id===juntar.p.id)||juntar.p} outros={(juntar.outros||[]).map(o=>pacs.find(x=>x.id===o.id)).filter(Boolean)} pacs={pacs} cx={cxTrilha} profNome={profNome}
+        onClose={()=>setJuntar(null)} onJuntar={async(fica,sai)=>{ const e=await juntarCadastros(fica,sai); if(!e) setJuntar(null); return e; }} />}
     </div>
+    </JuntarCtx.Provider>
   );
 }
 
@@ -779,6 +816,7 @@ function PacienteForm({ p, profs, meuProf, onClose, onSave, existentes, onAbrirE
 
 function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeEditar, onClose, onSave, onAddPend, onConcluirPend, onMover, auditar, uid, reload, onLembrete, onCancelarLembrete, trilhaEtapas, trilhaInfo, onTrilhaCel, onRealizados, preparo, vinda, onPreparo, onReativar, voltouP, onArquivar, notas, onNota, avisosPac, acsPac, cx, onContato, onConduta, onSituacaoAcomp, onNovoPos }){
   const [lem,setLem]=useState(null); // pendência para lembrar
+  const juntarFn=React.useContext(JuntarCtx);
   const [tab,setTab]=useState("historico"); const [editar,setEditar]=useState(false);
   const [registrando,setRegistrando]=useState(false);
   const [np,setNp]=useState({tipo:"exame_solicitado",descricao:"",vencimento:""}); const [msg,setMsg]=useState("");
@@ -837,6 +875,7 @@ function Drawer({ p, papel, meuProf, profs, pends, ags, msgs, podeClinico, podeE
               if(fut){ alert(p.nome+" tem horário marcado em "+fmtD(fut.data)+" ("+(fut.tipo||"atendimento")+").\nCancele esse horário na Agenda antes de arquivar — com horário marcado ela continua na jornada."); return; }
               const m=window.prompt("Arquivar "+p.nome+"?\nSai de Hoje, de Todas as pacientes e dos avisos (o cadastro fica guardado em Mais › Arquivadas).\n\nMotivo:","Cadastro de teste");
               if(m===null) return; const e=await onArquivar(m||"Arquivada pela ficha"); if(e) alert(e); else onClose(); }}>🗂 Arquivar</button>}
+            {juntarFn && <button className="btn btn-ghost btn-sm" style={{marginTop:10,marginLeft:6}} title="A mesma paciente tem outro cadastro? Junte os dois num só" onClick={()=>juntarFn(p,null)}>👯 Juntar com outro cadastro</button>}
           </div>
           <div className="card"><h3>Pendências abertas</h3>
             {pends.length===0 ? <div className="empty" style={{padding:8}}>Nenhuma.</div> : pends.map(x=>{ const d=dias(x.vencimento); return (
@@ -1068,6 +1107,7 @@ function SitSeg({ x, onSituacao, onErr }){
 
 /* botões de cada aviso — os mesmos verbos em toda a plataforma */
 function BotoesAviso({ a, onContato, onConduta, onPreparo, onConcluirPend, onNovoPos }){
+  const juntarFn=React.useContext(JuntarCtx);
   const B=(cls,txt,fn)=><button key={txt} className={"btn btn-sm "+cls} onClick={fn}>{txt}</button>;
   switch(a.acao){
     case "preparo": return <>{B("btn-ghost","📞 Registrar contato",()=>onContato(a))}{B("btn-primary","🧾 Abrir checklist",()=>onPreparo(a))}</>;
@@ -1075,6 +1115,7 @@ function BotoesAviso({ a, onContato, onConduta, onPreparo, onConcluirPend, onNov
     case "contato": return B("btn-primary","📞 Registrar contato",()=>onContato(a));
     case "pendencia": return <>{B("btn-ghost","⏰ Adiar",()=>onContato(a))}{B("btn-primary","✓ Concluir pendência",()=>onConcluirPend(a.pend))}</>;
     case "agenda": return B("btn-primary","✓ Já dei baixa",()=>onContato(a));
+    case "juntar": return <>{B("btn-ghost","Não é a mesma pessoa",()=>onContato(a))}{juntarFn ? B("btn-primary","👯 Juntar cadastros",()=>juntarFn(a.p,(a.dups||[]).map(x=>x.p))) : null}</>;
     case "acompanhamento": return <>{B("btn-ghost","⏰ Adiar",()=>onContato(a))}{B("btn-primary","+ Novo pós-consulta",()=>onNovoPos(a.p))}</>;
     default: return B("btn-primary","✓ Resolver",()=>onContato(a));
   }
@@ -1278,6 +1319,54 @@ function VincularModal({ x, pacs, sug, podeEditar, onClose, onVincular, onCadast
       {podeEditar && <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap",marginTop:12}}>
         <button className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>go(onCadastrar)}>+ Cadastrar “{x.paciente}” como nova paciente</button>
         <button className="btn btn-ghost btn-sm" onClick={onClose}>Cancelar</button></div>}
+    </div></div></div>;
+}
+/* Juntar cadastros: a mesma paciente cadastrada duas vezes vira um cadastro só */
+function JuntarModal({ p, outros, pacs, cx, profNome, onClose, onJuntar }){
+  const [outro,setOutro]=useState(outros && outros.length ? outros[0] : null);
+  const [q,setQ]=useState(""); const [err,setErr]=useState(""); const [busy,setBusy]=useState(false);
+  const resumo=(x)=>{ const t=calcTrilha(x,cx);
+    return { ag:(cx.ags||[]).filter(a=>mesmaPac(a,x)).length, pos:(cx.acompTodos||[]).filter(a=>a.paciente_id===x.id).length,
+             nt:(cx.notas||[]).filter(n=>n.paciente_id===x.id).length, prep:(cx.preparo||[]).filter(r=>r.paciente_id===x.id).length, feitas:t.nFeito }; };
+  const peso=(x)=>{ const r=resumo(x); return r.ag+r.pos+r.nt+r.prep+r.feitas; };
+  const par=outro ? [p,outro] : [p];
+  // fica, por padrão, o cadastro com mais histórico (empate: o mais antigo)
+  const padrao=outro ? [...par].sort((a,b)=>(peso(b)-peso(a)) || String(a.criado_em||"9").localeCompare(String(b.criado_em||"9")))[0].id : p.id;
+  const [fica,setFica]=useState(null); const ficaId=fica && par.some(x=>x.id===fica) ? fica : padrao;
+  const pal=norm(q).split(" ").filter(w=>w.length>=2), dig=q.replace(/\D/g,"");
+  const achou=(pal.length||dig.length>=4) ? pacs.filter(x=>x.id!==p.id && ((pal.length && pal.every(w=>norm(x.nome).includes(w))) || (dig.length>=4 && String(x.telefone||"").replace(/\D/g,"").includes(dig)))).slice(0,15) : [];
+  const go=async()=>{ const f=par.find(x=>x.id===ficaId), s=par.find(x=>x.id!==ficaId);
+    if(!window.confirm(`Juntar os cadastros?\n\nFica: ${f.nome}${f.telefone?" · "+f.telefone:""}\nSai: ${s.nome}${s.telefone?" · "+s.telefone:""}\n\nTudo do cadastro que sai passa para o que fica. Não dá para desfazer.`)) return;
+    setBusy(true); setErr(""); const e=await onJuntar(f,s); setBusy(false); if(e) setErr(e); };
+  const Card=({x})=>{ const r=resumo(x), on=x.id===ficaId;
+    return <label className={"jt-c"+(on?" on":"")}>
+      <div style={{display:"flex",gap:8,alignItems:"flex-start"}}><input type="radio" name="jt-fica" checked={on} onChange={()=>setFica(x.id)} style={{marginTop:3}} />
+        <div style={{minWidth:0}}><b>{x.nome}</b>{x.arquivada && <span className="chip" style={{marginLeft:6}}>arquivada</span>}
+          <div className="jt-m">{x.telefone||"sem telefone"} · {x.medico_responsavel_id?profNome(x.medico_responsavel_id):"sem médico"}{x.criado_em?" · cadastrada em "+fmtD(String(x.criado_em).slice(0,10)):""}</div></div></div>
+      <div className="jt-n">{r.ag} horário(s) · {r.pos} pós-consulta · {r.feitas} etapa(s) feita(s) · {r.prep} item(ns) de preparo · {r.nt} lançamento(s)</div>
+      <div className={"jt-tag "+(on?"fica":"sai")}>{on?"✓ Fica este cadastro":"Sai — tudo dele passa para o outro"}</div>
+    </label>; };
+  return <div className="rp-ov" onClick={onClose}><div className="rp" style={{width:"min(720px,100%)"}} onClick={e=>e.stopPropagation()}>
+    <div className="rp-h"><div style={{flex:1}}><h2>👯 Juntar cadastros</h2><div className="s">A mesma paciente cadastrada duas vezes vira um cadastro só</div></div><button className="btn btn-ghost btn-sm" onClick={onClose}>✕</button></div>
+    <div className="rp-b">
+      {!outro ? <>
+        <div style={{fontSize:13,color:"var(--muted)",margin:"10px 0"}}>Qual é o outro cadastro de <b>{p.nome}</b>? Busque pelo nome ou telefone.</div>
+        <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Nome ou telefone…" style={{width:"100%"}} autoFocus />
+        <div className="tri-l" style={{marginTop:10}}>
+          {achou.length===0 ? <div className="empty" style={{padding:12}}>{q?"Nenhum cadastro encontrado.":"Digite para buscar."}</div> : achou.map(x=>(
+            <div key={x.id} className="tri-r"><div style={{flex:1,minWidth:0}}><b>{x.nome}</b><div style={{fontSize:11.5,color:"var(--muted)"}}>{x.telefone||"sem telefone"}{x.arquivada?" · arquivada":""}</div></div>
+              <button className="btn btn-primary btn-sm" onClick={()=>setOutro(x)}>Escolher</button></div>))}
+        </div></> : <>
+        {outros && outros.length>1 && <div className="field" style={{marginTop:10}}><label>Outro cadastro</label>
+          <select value={outro.id} onChange={e=>setOutro(outros.find(x=>x.id===e.target.value))}>{outros.map(x=><option key={x.id} value={x.id}>{x.nome}{x.telefone?" · "+x.telefone:""}</option>)}</select></div>}
+        <div style={{fontSize:13,color:"var(--muted)",margin:"10px 0"}}>Marque qual cadastro <b>fica</b>. Agenda, pós-consulta, pendências, trilha, preparo, lançamentos, evoluções e procedimentos do outro passam para ele; telefone, e-mail, médico e LGPD que estiverem vazios são completados. O outro cadastro é apagado.</div>
+        <div className="jt-g">{par.map(x=><Card key={x.id} x={x} />)}</div>
+        {err && <div className="rp-err">{err}</div>}
+        <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap",marginTop:14}}>
+          {outros && outros.length ? <span /> : <button className="btn btn-ghost btn-sm" disabled={busy} onClick={()=>setOutro(null)}>← Escolher outro</button>}
+          <div style={{display:"flex",gap:8}}><button className="btn btn-ghost btn-sm" onClick={onClose}>Cancelar</button>
+            <button className="btn btn-primary btn-sm" disabled={busy} onClick={go}>{busy?"Juntando…":"👯 Juntar cadastros"}</button></div>
+        </div></>}
     </div></div></div>;
 }
 /* "+ Novo pós-consulta": o formulário de sempre (acompanhamento.html) num quadro */
